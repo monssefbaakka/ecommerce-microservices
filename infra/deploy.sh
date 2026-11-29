@@ -5,9 +5,10 @@
 #   ./deploy.sh 1.2.0           # a release
 #
 # Run from anywhere: it works in its own folder, next to the Compose files and infra/.env.
-# Pulls every image first (nothing is stopped if one is missing), then recreates the containers whose
-# image changed and waits until each one is healthy. If one never gets healthy, the version that was running
-# before is started again and the script fails: the server is left with a working stack.
+# Pulls every image first (nothing is stopped if one is missing), brings the databases and the PostgreSQL role of
+# each service up to date, then recreates the containers whose image changed and waits until each one is healthy.
+# If one never gets healthy, the version that was running before is started again and the script fails: the server
+# is left with a working stack.
 set -eu
 
 cd "$(dirname "$0")"
@@ -15,7 +16,7 @@ cd "$(dirname "$0")"
 tag=${1:?usage: ./deploy.sh <image tag>, e.g. sha-1a2b3c4 or 1.2.0}
 
 if [ ! -f .env ]; then
-  echo "infra/.env is missing: copy .env.example to .env and set at least JWT_SECRET, POSTGRES_PASSWORD, METRICS_PASSWORD and GRAFANA_ADMIN_PASSWORD" >&2
+  echo "infra/.env is missing: copy .env.example to .env and set at least JWT_SECRET, POSTGRES_PASSWORD, AUTH_DB_PASSWORD, PRODUCT_DB_PASSWORD, ORDER_DB_PASSWORD, PAYMENT_DB_PASSWORD, METRICS_PASSWORD and GRAFANA_ADMIN_PASSWORD" >&2
   exit 1
 fi
 
@@ -26,10 +27,19 @@ compose() {
   docker compose -f docker-compose.yml -f docker-compose.ghcr.yml -f docker-compose.prod.yml --profile app "$@"
 }
 
+# PostgreSQL only runs init-databases.sql on an empty volume: run here again, it creates the roles on a volume from
+# before them, and applies a password changed in .env. Read from the standard input and not from the file mounted
+# in the container, which stays the old one until the container is recreated
+roles() {
+  compose up --detach --wait --wait-timeout 120 postgres &&
+    compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U ecommerce -d ecommerce < postgres/init-databases.sql
+}
+
 start() {
   # Wins over an IMAGE_TAG written in .env
   export IMAGE_TAG="$1"
   compose pull --quiet &&
+    roles &&
     compose up --detach --wait --wait-timeout 300 --remove-orphans
 }
 

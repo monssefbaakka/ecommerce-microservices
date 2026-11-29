@@ -404,6 +404,10 @@ jobs:
         env:
           JWT_SECRET: placeholder
           POSTGRES_PASSWORD: placeholder
+          AUTH_DB_PASSWORD: placeholder
+          PRODUCT_DB_PASSWORD: placeholder
+          ORDER_DB_PASSWORD: placeholder
+          PAYMENT_DB_PASSWORD: placeholder
           METRICS_PASSWORD: placeholder
           GRAFANA_ADMIN_PASSWORD: placeholder
           DOMAIN: shop.example.com
@@ -459,3 +463,31 @@ jobs:
       # The script run on the server over SSH: plain POSIX sh, checked by ShellCheck (installed on the runners)
       - name: Check deploy.sh
         run: shellcheck infra/deploy.sh
+
+      # init-databases.sql on a real PostgreSQL, run a second time like deploy.sh does, then each role against each
+      # database: it creates a table in its own one, and cannot even connect to the others. Through the network
+      # address of the container: its local connections ask for no password
+      - name: Check that each service only reaches its own database
+        run: |
+          compose="docker compose -f infra/docker-compose.yml"
+          $compose up --detach --wait postgres
+          $compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U ecommerce -d ecommerce < infra/postgres/init-databases.sql
+          query() {   # role, database, SQL; the dev password of a role is its name
+            $compose exec -T -e PGPASSWORD="$1" postgres psql -X -v ON_ERROR_STOP=1 -h postgres -U "$1" -d "$2" -c "$3" 2>&1
+          }
+          for service in auth product order payment; do
+            role=${service}_service
+            query "$role" "${service}_db" "CREATE TABLE ci_check (id int); DROP TABLE ci_check"
+            for database in auth_db product_db order_db payment_db ecommerce postgres; do
+              if [ "$database" = "${service}_db" ]; then
+                continue
+              fi
+              answer=$(query "$role" "$database" "SELECT 1" || true)
+              if ! echo "$answer" | grep -q "permission denied for database"; then
+                echo "::error::$role on $database: $answer"
+                exit 1
+              fi
+            done
+            echo "$role: ${service}_db only"
+          done
+          $compose down --volumes

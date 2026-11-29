@@ -31,8 +31,8 @@ flowchart LR
 
 ## Highlights
 
-- **A database per service.** No service reads another one's tables, no foreign key across databases: the owner
-  is asked over HTTP. Schemas are versioned with Flyway and validated by Hibernate at startup; CI rejects a pull
+- **A database per service.** Each service logs in with its own PostgreSQL role, which cannot connect to another
+  database (CI checks it), and no foreign key crosses two databases: the owner is asked over HTTP. Schemas are versioned with Flyway and validated by Hibernate at startup; CI rejects a pull
   request that edits a migration already on `main`.
 - **Resilient calls between services.** OpenFeign clients behind a Resilience4j circuit breaker and retries. A
   write is never sent twice once it may have reached the other service. When product-service is down, the cart

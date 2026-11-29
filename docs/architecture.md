@@ -67,7 +67,7 @@ picture readable.
 | product-service | `ecommerce-product-service` | backend, database | - | Categories, products, stock |
 | order-service | `ecommerce-order-service` | backend, database | - | Carts and orders |
 | payment-service | `ecommerce-payment-service` | backend, database | - | Simulated card payments |
-| postgres | `postgres:16-alpine` | database | - | One instance, one database per owner, created by `infra/postgres/init-databases.sql` |
+| postgres | `postgres:16-alpine` | database | - | One instance, one database and one role per service, created by `infra/postgres/init-databases.sql` |
 | zipkin | `openzipkin/zipkin:3.6` | backend, monitoring | `127.0.0.1:9411` (through an SSH tunnel) | Receives the spans of the gateway and the services; keeps the last 100 000 in memory |
 | prometheus | `prom/prometheus:v3.15.1` | backend, monitoring | `127.0.0.1:9090` (through an SSH tunnel) | Scrapes `/actuator/prometheus` every 15 s, services found through Eureka; 15 days of history |
 | grafana | `grafana/grafana:13.1` | monitoring | `127.0.0.1:3001` (through an SSH tunnel) | Dashboard over Prometheus, traces of Zipkin in Explore; provisioned from `infra/grafana`, no volume |
@@ -203,7 +203,8 @@ Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observabi
 | Roles | `USER` for every account created by `/register`; `ADMIN` only for the account created at start-up from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; `SERVICE` only for tokens a service signs for its own calls |
 | Internal endpoints | `/internal/**` is not routed by the gateway and only accepts a `SERVICE` token |
 | Ownership | The email of the token picks the cart, orders and payments: another user's order answers **404**, like a missing one |
-| Secrets | `JWT_SECRET`, `POSTGRES_PASSWORD`, `METRICS_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` live in `infra/.env` on the server; the production Compose file refuses to start without them, and the services have no default JWT key (CI checks it). GitHub only holds the SSH key of the deploy user |
+| Databases | A service logs in with its own PostgreSQL role, neither superuser nor allowed to connect to another database, and only gets its own password: Compose passes each container the variables it names, not the whole `infra/.env` |
+| Secrets | `JWT_SECRET`, `POSTGRES_PASSWORD`, the password of each service's role, `METRICS_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` live in `infra/.env` on the server; the production Compose file refuses to start without them, and the services have no default JWT key (CI checks it). GitHub only holds the SSH key of the deploy user |
 | Containers | Every image runs as a non-root user and has a `HEALTHCHECK`; CI fails an image that does not |
 | Actuator | `health` and `info` are public, `metrics` and `flyway` need an `ADMIN` token, `prometheus` only opens to the scraper account (HTTP Basic, in a filter chain of its own), every other endpoint is closed. The gateway and Eureka do not expose their metrics |
 

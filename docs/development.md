@@ -29,7 +29,7 @@ docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
 | `ecommerce-prometheus` | `http://localhost:9090` | Metrics history and queries |
 | `ecommerce-zipkin` | `http://localhost:9411` | Traces: one per request, across the services |
 
-`--wait` returns once every container is `healthy`, i.e. answers on `/actuator/health/readiness` (`docker ps` shows the same status). The services wait for Eureka and PostgreSQL, the gateway starts last, once all of them are healthy: when the command returns, the first request through `:8090` gets an answer, not a 503 from a service still starting (about 1 min, plus the build the first time). Each one has its own database (`auth_db`, `product_db`, `order_db`, `payment_db`), created by `infra/postgres/init-databases.sql` the first time the volume starts. With a volume created before, the services stop on `database "auth_db" does not exist`: run `docker compose -f infra/docker-compose.yml down -v` once (it deletes the data, the databases are created on the next `up`), or keep the data and create them by hand with `docker exec ecommerce-postgres psql -U ecommerce -d ecommerce -c "CREATE DATABASE auth_db"` (same for `product_db`, `order_db`, `payment_db`). Without `--profile app`, Compose only starts PostgreSQL, for [a service run without Docker](#run-a-service-without-docker).
+`--wait` returns once every container is `healthy`, i.e. answers on `/actuator/health/readiness` (`docker ps` shows the same status). The services wait for Eureka and PostgreSQL, the gateway starts last, once all of them are healthy: when the command returns, the first request through `:8090` gets an answer, not a 503 from a service still starting (about 1 min, plus the build the first time). Each one has its own database (`auth_db`, `product_db`, `order_db`, `payment_db`), owned by a PostgreSQL role of its own (`auth_service`...), both created by `infra/postgres/init-databases.sql` the first time the volume starts. With a volume created before the roles, the services stop on `password authentication failed for user "auth_service"`: start PostgreSQL alone and run the script once, the data is kept (`docker compose -f infra/docker-compose.yml up -d --wait postgres`, then `docker exec ecommerce-postgres psql -X -v ON_ERROR_STOP=1 -U ecommerce -d ecommerce -f /docker-entrypoint-initdb.d/init-databases.sql`). Or start again from empty databases: `docker compose -f infra/docker-compose.yml down -v` (it deletes the data). Without `--profile app`, Compose only starts PostgreSQL, for [a service run without Docker](#run-a-service-without-docker).
 
 The containers do not share one network. Each joins only the ones it needs:
 
@@ -42,7 +42,7 @@ The containers do not share one network. Each joins only the ones it needs:
 
 The gateway, the public entry point, and Eureka cannot even resolve the `postgres` host name: `docker exec ecommerce-api-gateway wget -qO- -T 2 http://postgres:5432` answers `bad address`. The published ports (`8090`, `5432`...) are not affected: the host still reaches every container.
 
-To create an ADMIN account or set your own JWT key, copy `infra/.env.example` to `infra/.env` and fill it in (the file is ignored by git). Every service reads it, so they share the same key. Without `JWT_SECRET` there, Compose passes a dev-only key written in `docker-compose.yml`: the services themselves have no default and stop at startup without one.
+To create an ADMIN account or set your own JWT key, copy `infra/.env.example` to `infra/.env` and fill it in (the file is ignored by git). Compose passes each service the variables it needs from it, and no other: `JWT_SECRET` goes to all of them, so they share the same key, the password of a database only to its service. A variable not named in the `environment` of the service in `docker-compose.yml` has no effect. Without `JWT_SECRET` there, Compose passes a dev-only key written in `docker-compose.yml`: the services themselves have no default and stop at startup without one.
 
 Each service has its own Dockerfile, built the same way (e.g. [services/order-service/Dockerfile](../services/order-service/Dockerfile)), in two stages: the JDK and Maven only exist in the build stage, the final image holds a JRE and the application, split into Spring Boot layers so that a code change only rebuilds the last one. It runs as a non-root user and sizes the heap from the container memory limit (`JAVA_TOOL_OPTIONS`).
 
@@ -189,7 +189,7 @@ Pages reload on each save. `API_URL=https://shop.example.com npm run dev` points
 │                    docker-compose.prod.yml and deploy.sh (the server)
 │   ├── caddy/       Caddyfile: HTTPS entry point of the server
 │   ├── grafana/     data sources (provisioning/) and dashboards (dashboards/), loaded at each start
-│   ├── postgres/    init-databases.sql: one database per service
+│   ├── postgres/    init-databases.sql: one database and one role per service
 │   └── prometheus/  prometheus.yml: what Prometheus scrapes (services found through Eureka)
 ├── docs/            architecture, decisions (adr/), API, services, database, CI, deployment, observability
 └── .github/         CI and deploy workflows (workflows/), issue and pull request templates
