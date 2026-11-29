@@ -1,7 +1,8 @@
 # Database schema
 
-One PostgreSQL server, one database per service. No service reads another one's tables and there is no foreign
-key between two databases: a row keeps the `user_email`, `product_id` or `order_id` it refers to, and the owner
+One PostgreSQL server, one database per service, each owned by the role of its service (`auth_service`,
+`product_service`, `order_service`, `payment_service`). A role can only connect to its own database: no service can
+read another one's tables. The superuser (`ecommerce`) is used by no service. There is no foreign key between two databases: a row keeps the `user_email`, `product_id` or `order_id` it refers to, and the owner
 is asked over HTTP when the current value matters (price, stock, order status).
 
 ```mermaid

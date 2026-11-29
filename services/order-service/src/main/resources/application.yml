@@ -5,8 +5,8 @@ spring:
     # Its own database: carts and orders only. The products and their stock live in product-service,
     # the accounts in auth-service (the JWT gives the email)
     url: ${DB_URL:jdbc:postgresql://localhost:5432/order_db}
-    username: ${DB_USER:ecommerce}
-    password: ${DB_PASSWORD:ecommerce}
+    username: ${DB_USER:order_service}
+    password: ${DB_PASSWORD:order_service}
   flyway:
     # A database created by Hibernate before Flyway (#115) already has the tables of V1 and V2:
     # instead of failing on a non-empty schema, Flyway records it as version 2 and runs what comes after

@@ -46,17 +46,24 @@ services:
       POSTGRES_DB: ecommerce
       POSTGRES_USER: ecommerce
       POSTGRES_PASSWORD: ecommerce   # local dev only, never in production
+      # Passwords of the role of each service, set by init-databases.sql. Local dev only: required on a server
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_service}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product_service}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_service}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_service}
     networks:   # only the containers that have a database reach it
       - database
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      # Creates auth_db, product_db, order_db and payment_db on the first start only: on an existing volume,
-      # run "docker compose down -v" once (deletes the data). "ecommerce" is the default database of the user
+      # Creates auth_db, product_db, order_db and payment_db, and the role that owns each one, on the first start
+      # only. On a volume created before the roles, run it by hand once (see the file): the data is kept
       - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ecommerce -d ecommerce"]
+      # Over TCP: on the first start, the temporary server that runs init-databases.sql only listens on the Unix
+      # socket, and must not count as ready
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ecommerce -d ecommerce"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -85,17 +92,17 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
-    # Optional secrets and admin account (JWT_SECRET, ADMIN_EMAIL...): copy .env.example to .env
-    env_file:
-      - path: .env
-        required: false
     environment:
       <<: [*tracing, *metrics-scraper, *jwt-secret]
       DB_URL: jdbc:postgresql://postgres:5432/auth_db
-      DB_USER: ecommerce
-      DB_PASSWORD: ecommerce
+      DB_USER: auth_service   # its own role, which cannot connect to the other databases
+      DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_service}   # local dev only: required on a server
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: auth-service   # address registered in Eureka, reachable by the gateway
+      # Optional, set in infra/.env: without a value there, the variable is not set at all in the container
+      JWT_EXPIRATION:
+      ADMIN_EMAIL:
+      ADMIN_PASSWORD:
     networks:
       - backend
       - database
@@ -113,15 +120,11 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
-    # Optional secrets (JWT_SECRET...): copy .env.example to .env
-    env_file:
-      - path: .env
-        required: false
     environment:
       <<: [*tracing, *metrics-scraper, *jwt-secret]
       DB_URL: jdbc:postgresql://postgres:5432/product_db
-      DB_USER: ecommerce
-      DB_PASSWORD: ecommerce
+      DB_USER: product_service   # its own role, which cannot connect to the other databases
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product_service}   # local dev only: required on a server
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: product-service   # address registered in Eureka, reachable by the gateway
     networks:
@@ -141,17 +144,18 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
-    # Optional secrets (JWT_SECRET...): copy .env.example to .env
-    env_file:
-      - path: .env
-        required: false
     environment:
       <<: [*tracing, *metrics-scraper, *jwt-secret]
       DB_URL: jdbc:postgresql://postgres:5432/order_db
-      DB_USER: ecommerce
-      DB_PASSWORD: ecommerce
+      DB_USER: order_service   # its own role, which cannot connect to the other databases
+      DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_service}   # local dev only: required on a server
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: order-service   # address registered in Eureka, reachable by the gateway
+      # Optional, set in infra/.env: without a value there, the variable is not set at all in the container
+      FEIGN_CONNECT_TIMEOUT:
+      FEIGN_READ_TIMEOUT:
+      ORDER_PENDING_TIMEOUT:
+      ORDER_EXPIRY_CHECK_INTERVAL:
     networks:
       - backend
       - database
@@ -169,17 +173,16 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
-    # Optional secrets (JWT_SECRET...): copy .env.example to .env
-    env_file:
-      - path: .env
-        required: false
     environment:
       <<: [*tracing, *metrics-scraper, *jwt-secret]
       DB_URL: jdbc:postgresql://postgres:5432/payment_db
-      DB_USER: ecommerce
-      DB_PASSWORD: ecommerce
+      DB_USER: payment_service   # its own role, which cannot connect to the other databases
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_service}   # local dev only: required on a server
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: payment-service   # address registered in Eureka, reachable by the gateway
+      # Optional, set in infra/.env: without a value there, the variable is not set at all in the container
+      FEIGN_CONNECT_TIMEOUT:
+      FEIGN_READ_TIMEOUT:
     networks:
       - backend
       - database

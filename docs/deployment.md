@@ -81,6 +81,10 @@ cd ~/ecommerce/infra
 cat > .env <<EOF
 JWT_SECRET=$(openssl rand -base64 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
+AUTH_DB_PASSWORD=$(openssl rand -hex 24)
+PRODUCT_DB_PASSWORD=$(openssl rand -hex 24)
+ORDER_DB_PASSWORD=$(openssl rand -hex 24)
+PAYMENT_DB_PASSWORD=$(openssl rand -hex 24)
 METRICS_PASSWORD=$(openssl rand -hex 24)
 GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)
 DOMAIN=shop.example.com
@@ -94,7 +98,8 @@ cat .env   # note the ADMIN_PASSWORD and the GRAFANA_ADMIN_PASSWORD
 | Variable | |
 |---|---|
 | `JWT_SECRET` | Required. Signs and checks the tokens in every service |
-| `POSTGRES_PASSWORD` | Required. Read by PostgreSQL when its volume is created, the first time only: to change it later, `ALTER USER ecommerce PASSWORD '...'` in `psql`, then the new value here |
+| `AUTH_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `ORDER_DB_PASSWORD`, `PAYMENT_DB_PASSWORD` | Required. Password of the PostgreSQL role of each service. To change one: the new value here, then deploy again (`deploy.sh` sets it in PostgreSQL) |
+| `POSTGRES_PASSWORD` | Required. Password of the superuser, used by no service. Read by PostgreSQL when its volume is created, the first time only: to change it later, `ALTER USER ecommerce PASSWORD '...'` in `psql`, then the new value here |
 | `METRICS_PASSWORD` | Required. Password of the account Prometheus reads `/actuator/prometheus` with, in every application and in Prometheus |
 | `GRAFANA_ADMIN_PASSWORD` | Required. Password of the `admin` account of Grafana. Grafana keeps no state: a new value applies at the next restart of its container |
 | `DOMAIN` | The domain served over HTTPS. Not set: plain HTTP on port 80 (to test with the IP address only) |
@@ -174,7 +179,8 @@ and `https://shop.example.com` in a browser opens the web shop.
 | Summary | Version, commit and URL in the job summary, and a deployment on the *production* environment |
 
 [deploy.sh](../infra/deploy.sh) pulls every image of that version first: if one is missing, nothing is
-stopped. Then `docker compose up --wait` recreates only the containers whose image changed and waits until each
+stopped. It runs [init-databases.sql](../infra/postgres/init-databases.sql) again, which creates the missing
+databases and roles and sets their passwords. Then `docker compose up --wait` recreates only the containers whose image changed and waits until each
 one is healthy (5 min at most). If one never gets healthy, the version that ran before (kept in
 `infra/.deployed-tag`) is started again and the deploy fails: the server is left with a working stack.
 Finally, the images no container uses and older than a week are deleted.
@@ -203,6 +209,11 @@ baseline row.
 [2. Secrets](#2-secrets-on-the-server-only)). Without them `docker compose` stops before pulling anything
 (`required variable METRICS_PASSWORD is missing a value`): the deploy fails and the running version is not
 touched. Add them, then run the Deploy workflow again by hand. The deploy then starts three more containers.
+
+**The first deploy with one PostgreSQL role per service** needs four new variables in `infra/.env`, **before the
+merge**: `AUTH_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `ORDER_DB_PASSWORD` and `PAYMENT_DB_PASSWORD` (`openssl rand -hex 24`
+for each). Without them `docker compose` stops before pulling anything. `deploy.sh` then creates the roles and gives
+them the existing tables: no data is touched.
 
 While a container is recreated, its service is unavailable for a few seconds: the gateway answers **503**
 for it, and Caddy holds the requests for up to 30 s while the gateway or the frontend itself restarts (no **502**).
