@@ -1,8 +1,8 @@
 # Deployment
 
 The whole stack runs on **one Linux server with Docker**, from the images that the CI publishes on GitHub
-Container Registry: nothing is built on the server. Each merge to `main` is deployed automatically once its
-tests pass. Why one server and Docker Compose rather than a PaaS or Kubernetes: [ADR 0004](adr/0004-deploy-on-a-single-server-with-docker-compose.md).
+Container Registry: nothing is built on the server. Once the server is set up as below (without the `DEPLOY_HOST`
+variable the deploy job is skipped), each merge to `main` is deployed automatically once its tests pass. Why one server and Docker Compose rather than a PaaS or Kubernetes: [ADR 0004](adr/0004-deploy-on-a-single-server-with-docker-compose.md).
 
 ```mermaid
 flowchart LR
@@ -168,7 +168,7 @@ and `https://shop.example.com` in a browser opens the web shop.
 | Pick the version | `sha-<commit>` of the commit that CI just tested. Never `latest`: if `main` moved on in the meantime, the server still gets exactly what passed the tests |
 | Checkout | `infra/` of that commit only |
 | Set up SSH | The private key from the secret, the host key from `DEPLOY_KNOWN_HOSTS` |
-| Copy the stack files | `infra/` sent as a tar stream over SSH (no rsync or git on the server). `infra/.env` stays as it is |
+| Copy the stack files | Every file of `infra/` in that commit, sent as a tar stream over SSH (no rsync or git on the server). `infra/.env` stays as it is. The CI checks that whatever a container mounts is one of those files |
 | Deploy | `deploy.sh sha-<commit>` on the server, see below |
 | Check the site | `GET $DEPLOY_URL/api/products?size=1` from the internet, through Caddy, the gateway, product-service and its database |
 | Summary | Version, commit and URL in the job summary, and a deployment on the *production* environment |

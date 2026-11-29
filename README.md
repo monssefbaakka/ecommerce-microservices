@@ -8,8 +8,8 @@
 [![License](https://img.shields.io/github/license/monssefbaakka/ecommerce-microservices)](LICENSE)
 
 An e-commerce backend split into Spring Boot microservices (auth, catalog, cart and orders, payments) behind an
-API gateway, with a small React shop on top. Every merge to `main` is tested, packaged as Docker images and
-deployed to a server behind HTTPS; each request can be followed across the services in Zipkin and Grafana.
+API gateway, with a small React shop on top. Every merge to `main` is tested and packaged as Docker images, ready
+to be deployed to a server behind HTTPS; each request can be followed across the services in Zipkin and Grafana.
 
 ```mermaid
 flowchart LR
@@ -52,8 +52,9 @@ flowchart LR
   Testcontainers, WireMock fake services for the Feign clients (timeouts, dropped connections, circuit breaker
   opening and closing), concurrent orders racing for the same stock.
 - **CI/CD.** Every pull request builds and tests the six services and the frontend, then builds each Docker image
-  and checks it runs as non-root with a health check. `main` publishes the images to GitHub Container Registry and
-  deploys the exact tested commit over SSH, rolling back if a container never becomes healthy.
+  and checks it runs as non-root with a health check. `main` publishes the images to GitHub Container Registry. Once
+  a server is configured ([deployment](docs/deployment.md)), the exact tested commit is deployed there over SSH, and
+  rolled back if a container never becomes healthy; without one, that job is skipped.
 
 **Known limits.** The calls between services are synchronous and there is no saga yet: a crash between the stock
 reservation and the order save, or a lost "mark paid" call after an accepted card, is not compensated (the card
