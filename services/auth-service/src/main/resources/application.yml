@@ -37,6 +37,8 @@ jwt:
   expiration: ${JWT_EXPIRATION:1h}
 
 app:
+  # A USER test account at startup (DemoUserInitializer), its password is public. Docker Compose turns it on locally
+  demo-data: ${DEMO_DATA:false}
   admin:
     # optional: creates an ADMIN account at startup when both are set and the email is free
     email: ${ADMIN_EMAIL:}

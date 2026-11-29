@@ -99,6 +99,7 @@ services:
       DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_service}   # local dev only: required on a server
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: auth-service   # address registered in Eureka, reachable by the gateway
+      DEMO_DATA: ${DEMO_DATA:-true}     # a test account (demo@example.com), off by default on a server
       # Optional, set in infra/.env: without a value there, the variable is not set at all in the container
       JWT_EXPIRATION:
       ADMIN_EMAIL:
@@ -127,6 +128,7 @@ services:
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product_service}   # local dev only: required on a server
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: product-service   # address registered in Eureka, reachable by the gateway
+      DEMO_DATA: ${DEMO_DATA:-true}        # fills an empty catalog, off by default on a server
     networks:
       - backend
       - database

@@ -104,6 +104,7 @@ cat .env   # note the ADMIN_PASSWORD and the GRAFANA_ADMIN_PASSWORD
 | `GRAFANA_ADMIN_PASSWORD` | Required. Password of the `admin` account of Grafana. Grafana keeps no state: a new value applies at the next restart of its container |
 | `DOMAIN` | The domain served over HTTPS. Not set: plain HTTP on port 80 (to test with the IP address only) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional. An ADMIN account created at startup, to manage the catalog |
+| `DEMO_DATA` | Optional, `false` on a server. `true` fills an empty catalog and creates the test account `demo@example.com`, whose password is public: for a public demo only |
 
 The other variables of [.env.example](../infra/.env.example) work the same as locally.
 

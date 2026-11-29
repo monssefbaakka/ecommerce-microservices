@@ -11,6 +11,8 @@ An e-commerce backend split into Spring Boot microservices (auth, catalog, cart 
 API gateway, with a small React shop on top. Every merge to `main` is tested and packaged as Docker images, ready
 to be deployed to a server behind HTTPS; each request can be followed across the services in Zipkin and Grafana.
 
+![From the catalog to a paid order, then the trace of that payment in Zipkin](docs/images/order-to-trace.gif)
+
 ```mermaid
 flowchart LR
     browser([Browser]) -- HTTPS --> caddy["Caddy"]
@@ -62,6 +64,21 @@ is simulated). An unpaid order gives its stock back when it is cancelled, by its
 order cancelled while its card is being charged is charged all the same. An outbox with events would cover these
 cases; see [what can go wrong](docs/architecture.md#a-request-through-the-stack).
 
+## Screenshots
+
+Taken on the local stack, with the demo data and generated traffic.
+
+| The shop | One payment across three services (Zipkin) |
+|---|---|
+| [![Catalog of the shop](docs/images/shop.png)](docs/images/shop.png) | [![Trace of a payment: gateway, payment-service, order-service](docs/images/zipkin-trace.png)](docs/images/zipkin-trace.png) |
+
+<details>
+<summary>The Grafana dashboard: traffic, latency, calls between services, orders and payments</summary>
+
+![Grafana dashboard](docs/images/grafana-dashboard.png)
+
+</details>
+
 ## Tech stack
 
 | Area | Technology |
@@ -91,6 +108,8 @@ docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
 | http://localhost:3001 | Grafana (`admin` / `admin`), the overview dashboard and the traces |
 | http://localhost:9411 | Zipkin |
 | http://localhost:8761 | Eureka dashboard |
+
+The catalog starts with 20 demo products. Log in with `demo@example.com` / `demo-password` to order.
 
 To get an `ADMIN` account (catalog admin page), copy `infra/.env.example` to `infra/.env` and set `ADMIN_EMAIL`
 and `ADMIN_PASSWORD` before starting. Card numbers ending in `0002` are declined, any other 16 digits are

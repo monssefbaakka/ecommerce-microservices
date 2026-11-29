@@ -53,12 +53,14 @@ services:
     environment:
       <<: [*jwt-secret, *metrics-password]
       DB_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD must be set in infra/.env}
+      DEMO_DATA: ${DEMO_DATA:-false}
     ports: !reset []
 
   product-service:
     environment:
       <<: [*jwt-secret, *metrics-password]
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?PRODUCT_DB_PASSWORD must be set in infra/.env}
+      DEMO_DATA: ${DEMO_DATA:-false}
     ports: !reset []
 
   order-service:
