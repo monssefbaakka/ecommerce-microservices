@@ -421,6 +421,30 @@ jobs:
             exit 1
           fi
 
+      # The deploy workflow sends the files of infra/ tracked by git, and only those: whatever a container mounts
+      # from there must be one of them, or Docker creates an empty folder in its place on the server
+      - name: Check that every mounted file is deployed
+        run: |
+          mounts=$(docker compose -f infra/docker-compose.yml -f infra/docker-compose.ghcr.yml -f infra/docker-compose.prod.yml \
+            --profile app config --no-interpolate --format json \
+            | jq -r '.services | to_entries[] | .value.volumes // [] | .[] | select(.type == "bind") | .source')
+          if [ -z "$mounts" ]; then
+            echo "::error::No mounted file found: is this check still reading the Compose files the right way?"
+            exit 1
+          fi
+          for source in $mounts; do
+            path=${source#"$PWD"/}
+            case "$path" in
+              infra/*) ;;
+              *) echo "::error::$path is mounted but is outside infra/"; exit 1 ;;
+            esac
+            if [ -z "$(git ls-files -- "$path")" ]; then
+              echo "::error::$path is mounted but is not in the repository"
+              exit 1
+            fi
+            echo "$path"
+          done
+
       # The Caddyfile parsed by the Caddy version of docker-compose.prod.yml, with a domain and with the
       # ":80" that Compose passes without one
       - name: Validate the Caddyfile

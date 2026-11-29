@@ -62,7 +62,8 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-      # Only infra/: the Compose files, the Caddyfile, the database script and deploy.sh of that commit
+      # Only infra/: the Compose files, what they mount (Caddyfile, database script, Prometheus and Grafana
+      # configuration) and deploy.sh of that commit
       - uses: actions/checkout@v5
         with:
           ref: ${{ steps.version.outputs.sha }}
@@ -95,14 +96,15 @@ jobs:
             ConnectTimeout 15
           EOF
 
-      # Sent as a tar stream, nothing to install on the server. infra/.env is not in the repository: it
-      # stays on the server, with the secrets, and is never overwritten
+      # Every file of infra/ in that commit, sent as a tar stream, nothing to install on the server. No list of
+      # folders to keep up to date: the Compose files mount some of them (Caddy, PostgreSQL, Prometheus, Grafana),
+      # and Docker creates an empty folder in place of one that is missing. infra/.env is not in the repository:
+      # it stays on the server, with the secrets, and is never overwritten
       - name: Copy the stack files
         run: |
           # $DEPLOY_DIR expanded here, on the runner, on purpose
           # shellcheck disable=SC2029
-          tar -C infra -cf - docker-compose.yml docker-compose.ghcr.yml docker-compose.prod.yml \
-            deploy.sh .env.example caddy postgres \
+          git -C infra ls-files -z | tar -C infra --null -T - -cf - \
             | ssh server "mkdir -p '$DEPLOY_DIR/infra' && tar -C '$DEPLOY_DIR/infra' -xf -"
 
       - name: Deploy ${{ steps.version.outputs.tag }}
