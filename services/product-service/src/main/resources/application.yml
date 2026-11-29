@@ -37,6 +37,10 @@ jwt:
   # 'JWT_SECRET'"). Docker Compose sets a dev-only key, the tests their own (src/test/resources/config)
   secret: ${JWT_SECRET}   # Base64, at least 256 bits (HS256)
 
+app:
+  # Fills an empty catalog at startup (DemoCatalogInitializer). Docker Compose turns it on locally
+  demo-data: ${DEMO_DATA:false}
+
 eureka:
   client:
     service-url:
