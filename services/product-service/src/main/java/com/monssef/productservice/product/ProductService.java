@@ -5,6 +5,7 @@ import com.monssef.productservice.category.CategoryService;
 import com.monssef.productservice.common.ResourceNotFoundException;
 import com.monssef.productservice.product.dto.ProductDTO;
 import com.monssef.productservice.product.dto.ProductRequest;
+import com.monssef.productservice.product.dto.ProductUpdateRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -54,12 +55,22 @@ public class ProductService {
         return mapper.toDto(saved);
     }
 
+    // Never touches the stock. The row is locked until the commit: an order placed at the same moment waits,
+    // or is already counted in the stock written back with the other columns
     @Transactional
-    public ProductDTO update(Long id, ProductRequest request) {
-        Product existing = findEntityById(id);
+    public ProductDTO update(Long id, ProductUpdateRequest request) {
+        Product existing = lockById(id);
         mapper.update(request, existing);
         existing.setCategory(resolveCategory(request.getCategoryId()));
         return mapper.toDto(productRepository.save(existing));
+    }
+
+    // Adds units to the stock, or removes some (409 if fewer are left), on top of the orders placed meanwhile
+    @Transactional
+    public ProductDTO adjustStock(Long id, int delta) {
+        Product existing = lockById(id);
+        existing.adjustStock(delta); // saved by dirty checking
+        return mapper.toDto(existing);
     }
 
     @Transactional
@@ -76,6 +87,11 @@ public class ProductService {
 
     private Product findEntityById(Long id) {
         return productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+    }
+
+    private Product lockById(Long id) {
+        return productRepository.findForUpdateById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product", id));
     }
 

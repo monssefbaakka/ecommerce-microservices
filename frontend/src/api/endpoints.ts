@@ -62,11 +62,15 @@ export interface CategoryInput {
   description: string | null;
 }
 
-export interface ProductInput {
+// Without the stock: adjustStock once the product exists
+export interface ProductUpdate {
   name: string;
   description: string | null;
   price: number;
   categoryId: number;
+}
+
+export interface ProductInput extends ProductUpdate {
   stock: number;
 }
 
@@ -76,7 +80,10 @@ export const adminApi = {
   // 409 while a product still uses it
   deleteCategory: (id: number) => request<void>("DELETE", `/api/categories/${id}`),
   createProduct: (product: ProductInput) => request<Product>("POST", "/api/products", product),
-  updateProduct: (id: number, product: ProductInput) => request<Product>("PUT", `/api/products/${id}`, product),
+  updateProduct: (id: number, product: ProductUpdate) => request<Product>("PUT", `/api/products/${id}`, product),
+  // Units added, or removed if negative: 409 when fewer are left
+  adjustStock: (id: number, delta: number) =>
+    request<Product>("POST", `/api/products/${id}/stock-adjustments`, { delta }),
   deleteProduct: (id: number) => request<void>("DELETE", `/api/products/${id}`),
 };
 

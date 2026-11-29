@@ -149,6 +149,7 @@ What can go wrong on the way, and what the user gets:
 | Failure | Where it is caught | Answer |
 |---|---|---|
 | Product short on stock | product-service, under the row lock | **409**, nothing reserved, cart untouched |
+| Product edited by an ADMIN during an order | product-service, the same row lock | Both applied: an edit never changes the stock, and a stock adjustment is a difference (**409** if fewer units are left) |
 | Two clicks on "order" | order-service, cart lock | One order; the second request finds the cart empty (**400**) |
 | Two clicks on "pay" | payment-service, advisory lock | One payment; the second finds the order `PAID` (**409**) |
 | product-service or order-service down, slow or failing | Feign client, retries then circuit breaker | **503** at once while the breaker is open ([ADR 0002](adr/0002-circuit-breaker-and-retries-around-feign-calls.md)) |

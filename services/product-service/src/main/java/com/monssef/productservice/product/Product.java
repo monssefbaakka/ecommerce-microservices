@@ -20,6 +20,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -51,7 +53,8 @@ public class Product {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 
-    // Units left. order-service reserves units through /internal/stock when an order is placed.
+    // Units left. order-service reserves units through /internal/stock when an order is placed, an ADMIN adds
+    // or removes some. Only changed on a locked row (ProductRepository.find...ForUpdate).
     // The default fills existing rows when Hibernate adds the column
     @Min(0)
     @ColumnDefault("0")
@@ -79,6 +82,19 @@ public class Product {
             throw new InsufficientStockException(this);
         }
         stock -= quantity;
+    }
+
+    // Units received or lost, entered by an ADMIN: 409 if it would go below 0 or past what the column holds
+    public void adjustStock(int delta) {
+        long adjusted = (long) stock + delta;
+        if (adjusted < 0) {
+            throw new InsufficientStockException(this);
+        }
+        if (adjusted > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Stock of product %d would be too large".formatted(id));
+        }
+        stock = (int) adjusted;
     }
 
     // Gives back the units of an order that could not be saved after its reservation

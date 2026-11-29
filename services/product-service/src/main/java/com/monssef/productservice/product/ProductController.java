@@ -2,6 +2,8 @@ package com.monssef.productservice.product;
 
 import com.monssef.productservice.product.dto.ProductDTO;
 import com.monssef.productservice.product.dto.ProductRequest;
+import com.monssef.productservice.product.dto.ProductUpdateRequest;
+import com.monssef.productservice.product.dto.StockAdjustmentRequest;
 import com.monssef.productservice.config.OpenApiConfig;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -90,7 +92,7 @@ public class ProductController {
 
     @PutMapping("/{id}")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
-    @Operation(summary = "Modifier un produit", description = "Met à jour un produit existant")
+    @Operation(summary = "Modifier un produit", description = "Met à jour un produit existant, sans toucher à son stock")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Produit modifié",
                     content = @Content(schema = @Schema(implementation = ProductDTO.class))),
@@ -100,8 +102,26 @@ public class ProductController {
             @ApiResponse(responseCode = "403", description = "Réservé au rôle ADMIN", content = @Content)
     })
     public ProductDTO update(@PathVariable @Parameter(description = "Identifiant du produit") Long id,
-                             @Valid @RequestBody ProductRequest request) {
+                             @Valid @RequestBody ProductUpdateRequest request) {
         return productService.update(id, request);
+    }
+
+    // A difference and not a new value: it stays right whatever the orders placed since the ADMIN read the stock
+    @PostMapping("/{id}/stock-adjustments")
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+    @Operation(summary = "Ajuster le stock", description = "Ajoute des unités au stock, ou en retire (quantité négative)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Stock ajusté",
+                    content = @Content(schema = @Schema(implementation = ProductDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Requête invalide", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Produit introuvable", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Pas assez d'unités à retirer", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé au rôle ADMIN", content = @Content)
+    })
+    public ProductDTO adjustStock(@PathVariable @Parameter(description = "Identifiant du produit") Long id,
+                                  @Valid @RequestBody StockAdjustmentRequest request) {
+        return productService.adjustStock(id, request.getDelta());
     }
 
     @DeleteMapping("/{id}")

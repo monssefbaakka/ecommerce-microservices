@@ -3,6 +3,7 @@ package com.monssef.productservice.product;
 import com.monssef.productservice.category.Category;
 import com.monssef.productservice.product.dto.ProductDTO;
 import com.monssef.productservice.product.dto.ProductRequest;
+import com.monssef.productservice.product.dto.ProductUpdateRequest;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -44,17 +45,17 @@ class ProductMapperTest {
     }
 
     @Test
-    void update_shouldKeepIdCategoryAndCreationDate() {
+    void update_shouldKeepIdStockCategoryAndCreationDate() {
         Product product = product();
         Category category = product.getCategory();
         Instant createdAt = product.getCreatedAt();
 
-        mapper.update(request(), product);
+        mapper.update(new ProductUpdateRequest("iPhone 16", "256 GB", new BigDecimal("1199.99"), 9L, null), product);
 
         assertThat(product.getId()).isEqualTo(1L);
         assertThat(product.getName()).isEqualTo("iPhone 16");
         assertThat(product.getPrice()).isEqualByComparingTo("1199.99");
-        assertThat(product.getStock()).isEqualTo(3);
+        assertThat(product.getStock()).isEqualTo(10);
         assertThat(product.getCategory()).isSameAs(category);
         assertThat(product.getCreatedAt()).isEqualTo(createdAt);
     }
