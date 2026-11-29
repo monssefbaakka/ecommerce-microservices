@@ -85,17 +85,20 @@ In Swagger UI, click **Authorize** and paste the token (without `Bearer `) to ca
 | GET | /api/products | Paged list, with search and filter | 200 |
 | GET | /api/products/{id} | One product | 200, 404 |
 | POST | /api/products | Create a product | 201, 400, 404 |
-| PUT | /api/products/{id} | Update a product | 200, 400, 404 |
+| PUT | /api/products/{id} | Update a product, except its stock | 200, 400, 404 |
+| POST | /api/products/{id}/stock-adjustments | Add units to the stock, or remove some | 200, 400, 404, 409 |
 | DELETE | /api/products/{id} | Delete a product | 204, 404 |
 
-Body of `POST` and `PUT`:
+Body of `POST /api/products` (`PUT`: the same without `stock`):
 
 ```json
 { "name": "iPhone 15", "description": "128 GB", "price": 999.99, "categoryId": 1, "stock": 25 }
 ```
 
-`stock` is the number of units available. It is required and cannot be negative (400 otherwise). It is returned with each product.
-Only an ADMIN changes it, with `PUT`. Placing an order lowers it automatically.
+`stock` is the number of units available. It is required at creation and cannot be negative (400 otherwise). It is returned with each product.
+Placing an order lowers it automatically, so the value an ADMIN has on screen may already be old: `PUT` never changes it (**400** if `stock` is sent), and
+`POST /api/products/{id}/stock-adjustments` takes a difference, `{ "delta": 25 }` or `{ "delta": -3 }`, applied to the current stock under a row lock.
+**409** if fewer units are left than removed.
 
 ### Parameters of `GET /api/products`
 

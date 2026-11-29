@@ -1,12 +1,18 @@
 package com.monssef.productservice.stock;
 
 import com.monssef.productservice.product.InsufficientStockException;
+import com.monssef.productservice.product.ProductService;
+import com.monssef.productservice.product.dto.ProductUpdateRequest;
 import com.monssef.productservice.stock.dto.StockLine;
 import com.monssef.productservice.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,13 +36,20 @@ class StockIT extends IntegrationTest {
     @Autowired
     private StockService stockService;
 
+    @Autowired
+    private ProductService productService;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    private long phones;
     private long iphone;
     private long caseId;
 
     @BeforeEach
     void setUp() throws Exception {
         String admin = adminToken();
-        long phones = createCategory(admin, "Phones");
+        phones = createCategory(admin, "Phones");
         iphone = createProduct(admin, phones, "iPhone 15", "999.99", 5);
         caseId = createProduct(admin, phones, "iPhone 15 Case", "19.90", 50);
     }
@@ -125,6 +138,70 @@ class StockIT extends IntegrationTest {
 
         assertThat(failures).hasSize(buyers - 1).allMatch(InsufficientStockException.class::isInstance);
         assertThat(stockOf(last)).isZero();
+    }
+
+    @Test
+    void adjustment_shouldAddAndRemoveUnits() throws Exception {
+        mockMvc.perform(auth(json(post("/api/products/{id}/stock-adjustments", iphone), Map.of("delta", 4)), adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stock").value(9));
+
+        mockMvc.perform(auth(json(post("/api/products/{id}/stock-adjustments", iphone), Map.of("delta", -10)), adminToken()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Not enough stock for product %d (iPhone 15): 9 left"
+                        .formatted(iphone)));
+
+        assertThat(stockOf(iphone)).isEqualTo(9);
+    }
+
+    // The order is placed while the ADMIN saves a new price: the units it took must not come back
+    @Test
+    void productUpdate_shouldNotOverwriteAReservationMadeMeanwhile() throws Exception {
+        whileTwoUnitsAreBeingReserved(() -> productService.update(iphone,
+                new ProductUpdateRequest("iPhone 15", null, new BigDecimal("899.99"), phones, null)));
+
+        assertThat(stockOf(iphone)).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject("SELECT price FROM products WHERE id = ?", BigDecimal.class, iphone))
+                .isEqualByComparingTo("899.99");
+    }
+
+    @Test
+    void adjustment_shouldAddUpWithAReservationMadeMeanwhile() throws Exception {
+        whileTwoUnitsAreBeingReserved(() -> productService.adjustStock(iphone, 10));
+
+        assertThat(stockOf(iphone)).isEqualTo(13);
+    }
+
+    // Starts the change while a reservation of 2 iPhones is not committed yet, waits until it is blocked by the
+    // reservation, then lets the reservation commit and the change finish
+    private void whileTwoUnitsAreBeingReserved(Runnable change) throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> pending = transactions.execute(status -> {
+                stockService.reserve(List.of(new StockLine(iphone, 2)));
+                Future<?> future = executor.submit(change);
+                awaitBlockedTransaction();
+                return future;
+            });
+            pending.get(30, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private void awaitBlockedTransaction() {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(20));
+        while (jdbcTemplate.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class) == 0) {
+            if (Instant.now().isAfter(deadline)) {
+                fail("nothing waits for the reservation");
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                fail("interrupted");
+            }
+        }
     }
 
     private Map<String, Object> reservation(long firstId, int firstQuantity, long secondId, int secondQuantity) {

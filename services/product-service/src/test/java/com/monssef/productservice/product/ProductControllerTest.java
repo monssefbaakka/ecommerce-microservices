@@ -4,6 +4,7 @@ import com.monssef.productservice.auth.JwtService;
 import com.monssef.productservice.config.SecurityConfig;
 import com.monssef.productservice.product.dto.ProductDTO;
 import com.monssef.productservice.product.dto.ProductRequest;
+import com.monssef.productservice.product.dto.ProductUpdateRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -160,11 +161,11 @@ class ProductControllerTest {
     @Test
     @WithMockUser(roles = "ADMIN") // write endpoints are ADMIN only
     void update_shouldReturnUpdatedProduct_whenValid() throws Exception {
-        ProductRequest request = new ProductRequest(
-                "iPhone 15", "256 GB", new BigDecimal("1099.99"), 1L, 10);
+        ProductUpdateRequest request = new ProductUpdateRequest(
+                "iPhone 15", "256 GB", new BigDecimal("1099.99"), 1L, null);
         ProductDTO dto = new ProductDTO(
                 1L, "iPhone 15", "256 GB", new BigDecimal("1099.99"), 1L, 10, Instant.now());
-        when(productService.update(eq(1L), any(ProductRequest.class))).thenReturn(dto);
+        when(productService.update(eq(1L), any(ProductUpdateRequest.class))).thenReturn(dto);
 
         mockMvc.perform(put("/api/products/1")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -173,7 +174,61 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.name").value("iPhone 15"))
                 .andExpect(jsonPath("$.price").value(1099.99));
 
-        verify(productService).update(eq(1L), any(ProductRequest.class));
+        verify(productService).update(eq(1L), any(ProductUpdateRequest.class));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void update_shouldReturn400_whenStockSent() throws Exception {
+        ProductRequest request = new ProductRequest(
+                "iPhone 15", "256 GB", new BigDecimal("1099.99"), 1L, 10);
+
+        mockMvc.perform(put("/api/products/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("stock"))
+                .andExpect(jsonPath("$.errors[0].message")
+                        .value("Le stock se modifie avec POST /api/products/{id}/stock-adjustments"));
+
+        verifyNoInteractions(productService);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void adjustStock_shouldReturnTheProduct() throws Exception {
+        ProductDTO dto = new ProductDTO(
+                1L, "iPhone 15", "128 GB", new BigDecimal("999.99"), 1L, 7, Instant.now());
+        when(productService.adjustStock(1L, -3)).thenReturn(dto);
+
+        mockMvc.perform(post("/api/products/1/stock-adjustments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"delta\": -3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stock").value(7));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void adjustStock_shouldReturn400_whenDeltaMissing() throws Exception {
+        mockMvc.perform(post("/api/products/1/stock-adjustments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("delta"));
+
+        verifyNoInteractions(productService);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    void adjustStock_shouldReturn403_whenUserRole() throws Exception {
+        mockMvc.perform(post("/api/products/1/stock-adjustments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"delta\": 5}"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(productService);
     }
 
     @Test

@@ -101,9 +101,29 @@ Content-Type: application/json
   "name": "iPhone 15",
   "description": "256 GB",
   "price": 1099.99,
-  "categoryId": {{createCategory.response.body.$.id}},
-  "stock": 20
+  "categoryId": {{createCategory.response.body.$.id}}
 }
+
+### P5b. The stock is not changed by PUT (expect 400 on "stock")
+PUT {{host}}/api/products/{{createProduct.response.body.$.id}}
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{ "name": "iPhone 15", "price": 1099.99, "categoryId": {{createCategory.response.body.$.id}}, "stock": 20 }
+
+### P5c. Remove 5 units from the stock (expect 200, stock 20)
+POST {{host}}/api/products/{{createProduct.response.body.$.id}}/stock-adjustments
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{ "delta": -5 }
+
+### P5d. Remove more than the units left (expect 409 "Not enough stock ... 20 left")
+POST {{host}}/api/products/{{createProduct.response.body.$.id}}/stock-adjustments
+Authorization: Bearer {{adminLogin.response.body.$.token}}
+Content-Type: application/json
+
+{ "delta": -21 }
 
 ### P6. Blank name (expect 400)
 POST {{host}}/api/products
@@ -376,12 +396,12 @@ Content-Type: application/json
 
 { "productId": {{cartProduct.response.body.$.id}}, "quantity": 3 }
 
-### O11. ADMIN lowers the stock to 1 (expect 200, stock 1)
-PUT {{host}}/api/products/{{cartProduct.response.body.$.id}}
+### O11. ADMIN removes 7 of the 8 units left (expect 200, stock 1)
+POST {{host}}/api/products/{{cartProduct.response.body.$.id}}/stock-adjustments
 Authorization: Bearer {{adminLogin.response.body.$.token}}
 Content-Type: application/json
 
-{ "name": "Headphones", "description": "Wireless", "price": 59.90, "categoryId": {{cartCategory.response.body.$.id}}, "stock": 1 }
+{ "delta": -7 }
 
 ### O12. Order the 3 (expect 409: only 1 left, the cart and the stock are unchanged)
 POST {{host}}/api/orders

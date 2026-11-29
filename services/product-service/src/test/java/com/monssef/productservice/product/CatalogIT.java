@@ -80,13 +80,13 @@ class CatalogIT extends IntegrationTest {
         long accessories = createCategory(admin, "Accessories");
         long id = createProduct(admin, phones, "iPhone 15 Case", "19.90", 10);
         Map<String, Object> request = Map.of(
-                "name", "iPhone 15 Case", "price", "24.90", "categoryId", accessories, "stock", 5);
+                "name", "iPhone 15 Case", "price", "24.90", "categoryId", accessories);
 
         mockMvc.perform(auth(json(put("/api/products/{id}", id), request), admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categoryId").value(accessories))
                 .andExpect(jsonPath("$.price").value(24.90))
-                .andExpect(jsonPath("$.stock").value(5));
+                .andExpect(jsonPath("$.stock").value(10)); // left alone
     }
 
     @Test

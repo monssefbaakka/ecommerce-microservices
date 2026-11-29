@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
-import { adminApi, type ProductInput } from "../api/endpoints";
+import { adminApi, type ProductUpdate } from "../api/endpoints";
 import type { Category, Product } from "../api/types";
 import { Field } from "../components/Field";
 import { ErrorMessage } from "../components/Status";
@@ -29,19 +29,22 @@ function toValues(product: Product | null): Values {
     description: product?.description ?? "",
     price: product ? String(product.price) : "",
     categoryId: product?.categoryId != null ? String(product.categoryId) : "",
-    stock: product ? String(product.stock) : "0",
+    stock: "0",
   };
 }
 
 // NaN for an empty or broken field: JSON sends it as null, product-service answers 400 on that field
-function toInput(values: Values): ProductInput {
+function toUpdate(values: Values): ProductUpdate {
   return {
     name: values.name.trim(),
     description: values.description.trim() || null,
     price: values.price.trim() === "" ? Number.NaN : Number(values.price.replace(",", ".")),
     categoryId: values.categoryId === "" ? Number.NaN : Number(values.categoryId),
-    stock: values.stock.trim() === "" ? Number.NaN : Number(values.stock),
   };
+}
+
+function toStock(values: Values): number {
+  return values.stock.trim() === "" ? Number.NaN : Number(values.stock);
 }
 
 export function ProductForm({ categories, product, onSaved, onCancel }: Props) {
@@ -60,8 +63,10 @@ export function ProductForm({ categories, product, onSaved, onCancel }: Props) {
     setError(null);
     setFieldErrors({});
     try {
-      const input = toInput(values);
-      const saved = product ? await adminApi.updateProduct(product.id, input) : await adminApi.createProduct(input);
+      const update = toUpdate(values);
+      const saved = product
+        ? await adminApi.updateProduct(product.id, update)
+        : await adminApi.createProduct({ ...update, stock: toStock(values) });
       onSaved(saved);
     } catch (cause) {
       // 400 per field; 404 for a category deleted meanwhile
@@ -114,15 +119,18 @@ export function ProductForm({ categories, product, onSaved, onCancel }: Props) {
           error={fieldErrors.price}
           onChange={set("price")}
         />
-        <Field
-          label="Stock"
-          type="number"
-          min={0}
-          required
-          value={values.stock}
-          error={fieldErrors.stock}
-          onChange={set("stock")}
-        />
+        {/* Only the first stock: later on, StockForm adds or removes units */}
+        {!product && (
+          <Field
+            label="Stock initial"
+            type="number"
+            min={0}
+            required
+            value={values.stock}
+            error={fieldErrors.stock}
+            onChange={set("stock")}
+          />
+        )}
       </div>
       <div className="actions">
         <button type="submit" className="button button-primary" disabled={busy}>

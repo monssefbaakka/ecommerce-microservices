@@ -16,7 +16,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The stock of the products, changed only by order-service when an order is placed.
+ * The stock of the products, as order-service changes it when an order is placed.
  * All the lines of an order are reserved in one transaction: if one product is unknown (404)
  * or lacks stock (409), no stock changes at all.
  */

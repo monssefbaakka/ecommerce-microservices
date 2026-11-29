@@ -7,6 +7,7 @@ import { ErrorMessage, Loading, Notice } from "../components/Status";
 import { formatPrice } from "../format";
 import { errorMessage, useApi } from "../hooks/useApi";
 import { ProductForm } from "./ProductForm";
+import { StockForm } from "./StockForm";
 
 const PAGE_SIZE = 10;
 
@@ -17,6 +18,8 @@ export function ProductsAdmin({ categories }: { categories: Category[] }) {
   const [page, setPage] = useState(0);
   const products = useApi(() => catalogApi.products({ page, size: PAGE_SIZE, sort: "id,desc" }), [page]);
   const [editing, setEditing] = useState<Editing>(null);
+  // The product whose stock is being adjusted: never open together with the product form
+  const [adjusting, setAdjusting] = useState<Product | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,6 +28,7 @@ export function ProductsAdmin({ categories }: { categories: Category[] }) {
   const onSaved = (product: Product) => {
     setSaved(`« ${product.name} » enregistré.`);
     setEditing(null);
+    setAdjusting(null);
     products.reload();
   };
 
@@ -47,7 +51,7 @@ export function ProductsAdmin({ categories }: { categories: Category[] }) {
     <div className="card">
       <div className="summary card-header">
         <h2>Produits</h2>
-        {editing === null && (
+        {editing === null && adjusting === null && (
           <button
             type="button"
             className="button button-primary"
@@ -73,6 +77,9 @@ export function ProductsAdmin({ categories }: { categories: Category[] }) {
           onSaved={onSaved}
           onCancel={() => setEditing(null)}
         />
+      )}
+      {adjusting !== null && (
+        <StockForm key={adjusting.id} product={adjusting} onSaved={onSaved} onCancel={() => setAdjusting(null)} />
       )}
       {products.loading && !products.data && <Loading />}
       {products.data &&
@@ -109,10 +116,22 @@ export function ProductsAdmin({ categories }: { categories: Category[] }) {
                             className="button button-small"
                             onClick={() => {
                               setSaved(null);
+                              setAdjusting(null);
                               setEditing(product);
                             }}
                           >
                             Modifier
+                          </button>
+                          <button
+                            type="button"
+                            className="button button-small"
+                            onClick={() => {
+                              setSaved(null);
+                              setEditing(null);
+                              setAdjusting(product);
+                            }}
+                          >
+                            Stock
                           </button>
                           <button
                             type="button"

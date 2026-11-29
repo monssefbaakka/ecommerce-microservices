@@ -149,6 +149,7 @@ What can go wrong on the way, and what the user gets:
 | Failure | Where it is caught | Answer |
 |---|---|---|
 | Product short on stock | product-service, under the row lock | **409**, nothing reserved, cart untouched |
+| Product edited by an ADMIN during an order | product-service, the same row lock | Both applied: an edit never changes the stock, and a stock adjustment is a difference (**409** if fewer units are left) |
 | Two clicks on "order" | order-service, cart lock | One order; the second request finds the cart empty (**400**) |
 | Two clicks on "pay" | payment-service, advisory lock | One payment; the second finds the order `PAID` (**409**) |
 | Order never paid | order-service, expiry job every minute | `CANCELLED` after 30 minutes, its units back in stock; while product-service is down it stays `PENDING` and is tried again |

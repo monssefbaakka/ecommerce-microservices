@@ -5,6 +5,7 @@ import com.monssef.productservice.category.CategoryService;
 import com.monssef.productservice.common.ResourceNotFoundException;
 import com.monssef.productservice.product.dto.ProductDTO;
 import com.monssef.productservice.product.dto.ProductRequest;
+import com.monssef.productservice.product.dto.ProductUpdateRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
@@ -166,28 +167,55 @@ class ProductServiceTest {
     }
 
     @Test
-    void update_shouldCopyRequestAndSave() {
+    void update_shouldCopyRequestAndKeepStock() {
         Product existing = product(1L);
-        when(productRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(productRepository.findForUpdateById(1L)).thenReturn(Optional.of(existing));
         when(categoryService.findEntityById(5L)).thenReturn(category());
         when(productRepository.save(existing)).thenReturn(existing);
 
-        ProductDTO result = service.update(1L, request(5L));
+        ProductDTO result = service.update(1L, updateRequest(5L));
 
         assertThat(result.getId()).isEqualTo(1L);
         assertThat(result.getName()).isEqualTo("iPhone 16");
         assertThat(result.getPrice()).isEqualByComparingTo("1199.99");
-        assertThat(result.getStock()).isEqualTo(3);
+        assertThat(result.getStock()).isEqualTo(10);
     }
 
     @Test
     void update_shouldThrow404_whenUnknown() {
-        when(productRepository.findById(99L)).thenReturn(Optional.empty());
+        when(productRepository.findForUpdateById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.update(99L, request(5L)))
+        assertThatThrownBy(() -> service.update(99L, updateRequest(5L)))
                 .isInstanceOf(ResourceNotFoundException.class);
 
         verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void adjustStock_shouldAddOrRemoveUnits() {
+        when(productRepository.findForUpdateById(1L)).thenReturn(Optional.of(product(1L)));
+
+        assertThat(service.adjustStock(1L, 5).getStock()).isEqualTo(15);
+
+        when(productRepository.findForUpdateById(1L)).thenReturn(Optional.of(product(1L)));
+
+        assertThat(service.adjustStock(1L, -10).getStock()).isZero();
+    }
+
+    @Test
+    void adjustStock_shouldThrow409_whenMoreThanTheUnitsLeft() {
+        when(productRepository.findForUpdateById(1L)).thenReturn(Optional.of(product(1L)));
+
+        assertThatThrownBy(() -> service.adjustStock(1L, -11))
+                .isInstanceOf(InsufficientStockException.class);
+    }
+
+    @Test
+    void adjustStock_shouldThrow404_whenUnknown() {
+        when(productRepository.findForUpdateById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.adjustStock(99L, 1))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
@@ -233,5 +261,9 @@ class ProductServiceTest {
 
     private ProductRequest request(Long categoryId) {
         return new ProductRequest("iPhone 16", "256 GB", new BigDecimal("1199.99"), categoryId, 3);
+    }
+
+    private ProductUpdateRequest updateRequest(Long categoryId) {
+        return new ProductUpdateRequest("iPhone 16", "256 GB", new BigDecimal("1199.99"), categoryId, null);
     }
 }

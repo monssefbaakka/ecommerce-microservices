@@ -37,7 +37,8 @@ erDiagram
 ```
 
 `product_db`, owned by product-service. The stock is taken and given back through `/internal/stock/**`, under a
-row lock (`SELECT ... FOR UPDATE`).
+row lock (`SELECT ... FOR UPDATE`). A change by an ADMIN (product or stock adjustment) takes the same lock: it
+cannot write back a stock read before an order.
 
 ```mermaid
 erDiagram
