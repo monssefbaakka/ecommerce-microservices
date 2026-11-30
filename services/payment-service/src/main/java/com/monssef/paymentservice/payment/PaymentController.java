@@ -43,14 +43,15 @@ public class PaymentController {
     // A declined card is not an error of the request: the attempt is created (201) with status DECLINED
     @PostMapping
     @Operation(summary = "Payer une commande",
-            description = "Débite le total d'une de mes commandes PENDING. Accepté : la commande passe PAID. "
+            description = "Débite le total d'une de mes commandes PENDING. Accepté : la commande passe PAID juste après "
+                    + "(ou le paiement REFUNDED si la commande a été annulée entre-temps). "
                     + "Refusé (carte se terminant par 0002) : la commande reste PENDING, un autre essai est possible")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Paiement enregistré, SUCCEEDED ou DECLINED",
                     content = @Content(schema = @Schema(implementation = PaymentDTO.class))),
             @ApiResponse(responseCode = "400", description = "Requête invalide", content = @Content),
             @ApiResponse(responseCode = "404", description = "Commande introuvable ou d'un autre utilisateur", content = @Content),
-            @ApiResponse(responseCode = "409", description = "Commande déjà payée ou annulée", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Commande déjà payée ou annulée, ou paiement déjà en cours", content = @Content),
             @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content)
     })
     public ResponseEntity<PaymentDTO> pay(@Parameter(hidden = true) Principal principal,

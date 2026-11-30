@@ -6,10 +6,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -94,7 +95,7 @@ class OrderFlowIT extends IntegrationTest {
     @Test
     void placeOrder_shouldReturn503AndKeepTheCart_whenProductServiceIsDown() throws Exception {
         addToCart(user, iphone, 1);
-        when(productClient.reserve(anyList()))
+        when(productClient.reserve(any(), anyList()))
                 .thenThrow(new ServiceUnavailableException("Product service"));
 
         mockMvc.perform(auth(post("/api/orders"), user))
@@ -108,68 +109,88 @@ class OrderFlowIT extends IntegrationTest {
     }
 
     @Test
-    void order_shouldBePaidOnlyOnce_throughTheInternalEndpoint() throws Exception {
+    void placeOrder_shouldTellTheOtherServicesAndLeaveNoPendingReservation() throws Exception {
         addToCart(user, iphone, 1);
         long orderId = placeOrder(user);
-        String paymentService = token("payment-service", "SERVICE");
 
-        // what payment-service calls once the card is accepted
-        mockMvc.perform(auth(get("/internal/orders/{id}", orderId), paymentService))
+        assertThat(outboxTypes()).containsExactly("order.placed");
+        JsonNode event = lastEvent("order.placed");
+        assertThat(event.get("orderId").asLong()).isEqualTo(orderId);
+        assertThat(event.get("userEmail").asString()).isEqualTo("john@example.com");
+        assertThat(pendingReservations()).isZero();
+    }
+
+    @Test
+    void placeOrder_shouldLeaveNoReservationBehind_whenTheOrderCannotBeSaved() throws Exception {
+        addToCart(user, iphone, 2);
+        // more than the column holds: the INSERT fails after the units were taken
+        updateProduct(iphone, "x".repeat(200), "999.99", 5);
+
+        mockMvc.perform(auth(post("/api/orders"), user)).andExpect(status().isConflict());
+
+        assertThat(stockOf(iphone)).isEqualTo(5);
+        assertThat(pendingReservations()).isZero();
+        assertThat(outboxTypes()).isEmpty();
+    }
+
+    @Test
+    void order_shouldBePaidOnlyOnce() throws Exception {
+        addToCart(user, iphone, 1);
+        long orderId = placeOrder(user);
+        // what payment-service reads before it charges the card
+        mockMvc.perform(auth(get("/internal/orders/{id}", orderId), token("payment-service", "SERVICE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userEmail").value("john@example.com"))
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.total").value(999.99));
-        mockMvc.perform(auth(post("/internal/orders/{id}/paid", orderId), paymentService))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PAID"));
+
+        payOrder(orderId, 1);
+        payOrder(orderId, 2); // another payment of the same order: to refund
 
         mockMvc.perform(auth(get("/api/orders/{id}", orderId), user))
                 .andExpect(jsonPath("$.status").value("PAID"));
-        mockMvc.perform(auth(post("/internal/orders/{id}/paid", orderId), paymentService))
-                .andExpect(status().isConflict());
-        // the user cannot mark their order as paid themselves
-        mockMvc.perform(auth(post("/internal/orders/{id}/paid", orderId), user))
-                .andExpect(status().isForbidden());
+        assertThat(outboxTypes()).containsExactly("order.placed", "order.paid", "order.payment-rejected");
+        assertThat(lastEvent("order.paid").get("paymentId").asLong()).isEqualTo(1);
+        assertThat(lastEvent("order.payment-rejected").get("paymentId").asLong()).isEqualTo(2);
     }
 
     @Test
-    void cancel_shouldGiveTheStockBackAndRefuseAPaymentAfterwards() throws Exception {
+    void cancel_shouldAskForTheStockBackOnceAndRejectAPaymentAfterwards() throws Exception {
         addToCart(user, iphone, 2);
         addToCart(user, caseId, 1);
         long orderId = placeOrder(user);
-        assertThat(stockOf(iphone)).isEqualTo(3);
 
         mockMvc.perform(auth(post("/api/orders/{id}/cancel", orderId), user))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.total").value(2019.88)); // kept in the history as it was
 
-        assertThat(stockOf(iphone)).isEqualTo(5);
-        assertThat(stockOf(caseId)).isEqualTo(50);
         mockMvc.perform(auth(get("/api/orders/{id}", orderId), user))
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
-        // a second cancellation never gives the stock back twice
+        // a second cancellation never asks for the stock twice
         mockMvc.perform(auth(post("/api/orders/{id}/cancel", orderId), user))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(
                         "Order %d is CANCELLED, only a PENDING order can be cancelled".formatted(orderId)));
-        assertThat(stockOf(iphone)).isEqualTo(5);
-        // payment-service is refused too
-        mockMvc.perform(auth(post("/internal/orders/{id}/paid", orderId), token("payment-service", "SERVICE")))
-                .andExpect(status().isConflict());
+        // charged while it was being cancelled: payment-service has to refund
+        payOrder(orderId, 1);
+        assertThat(outboxTypes()).containsExactly("order.placed", "order.cancelled", "order.payment-rejected");
+        JsonNode event = lastEvent("order.cancelled");
+        assertThat(event.get("reason").asString()).isEqualTo("CUSTOMER");
+        assertThat(event.get("items").get(0).get("productId").asLong()).isEqualTo(iphone);
+        assertThat(event.get("items").get(0).get("quantity").asInt()).isEqualTo(2);
     }
 
     @Test
     void cancel_shouldReturn409_whenTheOrderIsPaid() throws Exception {
         addToCart(user, iphone, 1);
         long orderId = placeOrder(user);
-        mockMvc.perform(auth(post("/internal/orders/{id}/paid", orderId), token("payment-service", "SERVICE")))
-                .andExpect(status().isOk());
+        payOrder(orderId, 1);
 
         mockMvc.perform(auth(post("/api/orders/{id}/cancel", orderId), user))
                 .andExpect(status().isConflict());
 
-        assertThat(stockOf(iphone)).isEqualTo(4); // a paid order keeps its units
+        assertThat(outboxTypes()).doesNotContain("order.cancelled"); // a paid order keeps its units
     }
 
     @Test
@@ -182,21 +203,6 @@ class OrderFlowIT extends IntegrationTest {
 
         mockMvc.perform(auth(get("/api/orders/{id}", orderId), user))
                 .andExpect(jsonPath("$.status").value("PENDING"));
-        assertThat(stockOf(iphone)).isEqualTo(4);
-    }
-
-    @Test
-    void cancel_shouldLeaveTheOrderPending_whenProductServiceIsDown() throws Exception {
-        addToCart(user, iphone, 1);
-        long orderId = placeOrder(user);
-        doThrow(new ServiceUnavailableException("Product service")).when(productClient).release(anyList());
-
-        mockMvc.perform(auth(post("/api/orders/{id}/cancel", orderId), user))
-                .andExpect(status().isServiceUnavailable());
-
-        // the status written before the call is rolled back: still PENDING, and its stock still taken
-        assertThat(jdbcTemplate.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId))
-                .isEqualTo("PENDING");
         assertThat(stockOf(iphone)).isEqualTo(4);
     }
 
@@ -222,5 +228,9 @@ class OrderFlowIT extends IntegrationTest {
         mockMvc.perform(auth(get("/api/orders/{id}", otherOrder), other))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(otherOrder));
+    }
+
+    private int pendingReservations() {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM pending_reservations", Integer.class);
     }
 }

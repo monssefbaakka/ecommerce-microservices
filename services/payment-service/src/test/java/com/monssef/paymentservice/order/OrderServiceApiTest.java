@@ -1,6 +1,5 @@
 package com.monssef.paymentservice.order;
 
-import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.monssef.paymentservice.auth.ServiceTokenProvider;
 import com.monssef.paymentservice.client.ServiceUnavailableException;
@@ -108,15 +107,6 @@ class OrderServiceApiTest {
     }
 
     @Test
-    void markPaid_shouldPostAndReturnThePaidOrder() {
-        orderService.stubFor(post("/internal/orders/7/paid").willReturn(okJson(ORDER_JSON.formatted("PAID"))));
-
-        assertThat(api.markPaid(7L).status()).isEqualTo(OrderStatus.PAID);
-        orderService.verify(postRequestedFor(urlEqualTo("/internal/orders/7/paid"))
-                .withHeader("Authorization", matching("Bearer ey.+")));
-    }
-
-    @Test
     void find_shouldPassOn404WithTheMessageOfOrderService() {
         orderService.stubFor(get("/internal/orders/99")
                 .willReturn(jsonError(404, """
@@ -129,20 +119,6 @@ class OrderServiceApiTest {
                 .hasMessageContaining("Order with id 99 not found")
                 .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
-    }
-
-    @Test
-    void markPaid_shouldPassOn409_whenOrderNotPending() {
-        orderService.stubFor(post("/internal/orders/7/paid")
-                .willReturn(jsonError(409,
-                        "{\"status\":409,\"message\":\"Order 7 is PAID, only a PENDING order can be paid\"}")));
-
-        // Through OrderClient: the decoder's answer must not be turned into a 503 on the way
-        assertThatThrownBy(() -> client.markPaid(7L))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Order 7 is PAID, only a PENDING order can be paid")
-                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-                .isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test
@@ -159,16 +135,6 @@ class OrderServiceApiTest {
         orderService.stubFor(get("/internal/orders/7").willReturn(forbidden()));
 
         assertThatThrownBy(() -> api.find(7L))
-                .isInstanceOf(ServiceUnavailableException.class)
-                .hasMessageContaining("Order service unavailable");
-    }
-
-    @Test
-    void markPaid_shouldThrow503_whenTheConnectionDrops() {
-        orderService.stubFor(post("/internal/orders/7/paid")
-                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
-
-        assertThatThrownBy(() -> client.markPaid(7L))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .hasMessageContaining("Order service unavailable");
     }

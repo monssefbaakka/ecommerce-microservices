@@ -1,6 +1,5 @@
 package com.monssef.orderservice.order;
 
-import com.monssef.orderservice.client.ServiceUnavailableException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,7 +11,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Cancels the orders left unpaid for longer than orders.pending-expiry.timeout and gives their units
+ * Cancels the orders left unpaid for longer than orders.pending-expiry.timeout, whose units then go
  * back to product-service: without it, an order nobody pays keeps its stock forever.
  * Each order is cancelled in its own transaction, under the same row lock as a payment: an order paid
  * while the job runs is left alone. Every instance runs the job; two instances on the same order wait
@@ -49,16 +48,12 @@ public class PendingOrderExpiry {
                 if (orderService.expire(id, deadline)) {
                     cancelled++;
                 }
-            } catch (ServiceUnavailableException e) {
-                // product-service down: the next orders would fail the same way. Still PENDING, next run
-                log.warn("Product service unavailable: expired orders not cancelled, tried again on the next run");
-                break;
             } catch (RuntimeException e) {
                 log.warn("Expired order {} not cancelled, tried again on the next run", id, e);
             }
         }
         if (cancelled > 0) {
-            log.info("{} unpaid order(s) older than {} cancelled, their stock given back", cancelled, timeout);
+            log.info("{} unpaid order(s) older than {} cancelled", cancelled, timeout);
         }
     }
 }

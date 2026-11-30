@@ -1,5 +1,7 @@
 package com.monssef.orderservice.support;
 
+import com.monssef.orderservice.order.OrderService;
+import com.monssef.orderservice.order.PaymentSucceeded;
 import com.monssef.orderservice.product.ProductClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,7 +20,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -46,6 +50,9 @@ public abstract class IntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    protected OrderService orderService;
+
     @MockitoBean
     protected ProductClient productClient;
 
@@ -57,7 +64,8 @@ public abstract class IntegrationTest {
     // Each test starts from empty tables and an empty catalog: tests never depend on the order they run in
     @BeforeEach
     void cleanDatabase() {
-        jdbcTemplate.execute("TRUNCATE order_items, orders, cart_items, carts RESTART IDENTITY CASCADE");
+        jdbcTemplate.execute("TRUNCATE order_items, orders, cart_items, carts, pending_reservations, outbox_events, "
+                + "processed_events RESTART IDENTITY CASCADE");
         products = new FakeProductService();
         products.answerFor(productClient); // the mock is reset after each test
     }
@@ -93,6 +101,22 @@ public abstract class IntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         return body(result).get("id").asLong();
+    }
+
+    // What the event payment.succeeded does (received from RabbitMQ in PaymentSucceededListenerIT)
+    protected void payOrder(long orderId, long paymentId) {
+        BigDecimal total = jdbcTemplate.queryForObject("SELECT total FROM orders WHERE id = ?", BigDecimal.class, orderId);
+        orderService.applyPayment(new PaymentSucceeded(paymentId, orderId, total));
+    }
+
+    // The events written for the other services, oldest first
+    protected List<String> outboxTypes() {
+        return jdbcTemplate.queryForList("SELECT type FROM outbox_events ORDER BY seq", String.class);
+    }
+
+    protected JsonNode lastEvent(String type) {
+        return objectMapper.readTree(jdbcTemplate.queryForObject(
+                "SELECT payload FROM outbox_events WHERE type = ? ORDER BY seq DESC LIMIT 1", String.class, type));
     }
 
     protected int stockOf(long productId) {

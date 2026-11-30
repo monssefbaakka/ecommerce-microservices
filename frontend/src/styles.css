@@ -433,7 +433,8 @@ th {
   white-space: nowrap;
 }
 
-.status-PENDING {
+.status-PENDING,
+.status-INITIATED {
   background: var(--warning-bg);
   color: var(--warning);
 }
@@ -445,9 +446,15 @@ th {
 }
 
 .status-CANCELLED,
-.status-DECLINED {
+.status-DECLINED,
+.status-FAILED {
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+.status-REFUNDED {
+  background: var(--info-bg);
+  color: var(--text);
 }
 
 .summary {

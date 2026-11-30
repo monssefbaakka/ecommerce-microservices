@@ -21,8 +21,10 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -38,7 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = "jwt.secret=" + TestTokens.SECRET)
 class InternalEndpointsSecurityTest {
 
-    private static final String RESERVATION = "{\"items\": [{\"productId\": 1, \"quantity\": 2}]}";
+    private static final UUID ID = UUID.fromString("7b0f3f3e-6b7c-4a55-9b5e-0f6f4c0f1a11");
+    private static final String RESERVATION = """
+            {"reservationId": "%s", "items": [{"productId": 1, "quantity": 2}]}""".formatted(ID);
 
     @Autowired
     private MockMvc mockMvc;
@@ -51,7 +55,7 @@ class InternalEndpointsSecurityTest {
 
     @Test
     void reserve_shouldReturnReservedItems_whenServiceToken() throws Exception {
-        when(stockService.reserve(any())).thenReturn(List.of(
+        when(stockService.reserve(eq(ID), any())).thenReturn(List.of(
                 new ReservedItem(1L, "iPhone 15", new BigDecimal("999.99"), 2)));
 
         reserve(RESERVATION, token("SERVICE"))
@@ -80,9 +84,12 @@ class InternalEndpointsSecurityTest {
     }
 
     @Test
-    void reserve_shouldReturn400_whenNoItemsOrQuantityZero() throws Exception {
-        reserve("{\"items\": []}", token("SERVICE")).andExpect(status().isBadRequest());
-        reserve("{\"items\": [{\"productId\": 1, \"quantity\": 0}]}", token("SERVICE"))
+    void reserve_shouldReturn400_whenNoIdNoItemsOrQuantityZero() throws Exception {
+        reserve("{\"items\": [{\"productId\": 1, \"quantity\": 2}]}", token("SERVICE"))
+                .andExpect(status().isBadRequest()); // no reservation id
+        reserve("{\"reservationId\": \"%s\", \"items\": []}".formatted(ID), token("SERVICE"))
+                .andExpect(status().isBadRequest());
+        reserve("{\"reservationId\": \"%s\", \"items\": [{\"productId\": 1, \"quantity\": 0}]}".formatted(ID), token("SERVICE"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(stockService);
@@ -95,7 +102,7 @@ class InternalEndpointsSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON).content(RESERVATION))
                 .andExpect(status().isNoContent());
 
-        verify(stockService).release(any());
+        verify(stockService).release(ID);
     }
 
     @Test

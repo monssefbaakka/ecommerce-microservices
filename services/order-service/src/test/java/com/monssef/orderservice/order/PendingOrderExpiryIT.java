@@ -1,16 +1,12 @@
 package com.monssef.orderservice.order;
 
-import com.monssef.orderservice.client.ServiceUnavailableException;
 import com.monssef.orderservice.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.reset;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // The expiry job on PostgreSQL: orders made old by moving created_at back, the job called by hand
@@ -30,7 +26,7 @@ class PendingOrderExpiryIT extends IntegrationTest {
     }
 
     @Test
-    void shouldCancelUnpaidOrdersOlderThanTheTimeoutAndGiveTheirStockBack() throws Exception {
+    void shouldCancelUnpaidOrdersOlderThanTheTimeoutAndAskForTheirStockBack() throws Exception {
         long old = orderOf(2, "1 hour");
         long recent = orderOf(1, "5 minutes");
         assertThat(stockOf(iphone)).isEqualTo(7);
@@ -39,37 +35,24 @@ class PendingOrderExpiryIT extends IntegrationTest {
 
         assertThat(statusOf(old)).isEqualTo("CANCELLED");
         assertThat(statusOf(recent)).isEqualTo("PENDING"); // still time to pay it
-        assertThat(stockOf(iphone)).isEqualTo(9);
+        // the event that makes product-service give the units back
+        assertThat(outboxTypes()).containsExactly("order.placed", "order.placed", "order.cancelled");
+        JsonNode event = lastEvent("order.cancelled");
+        assertThat(event.get("orderId").asLong()).isEqualTo(old);
+        assertThat(event.get("reason").asString()).isEqualTo("EXPIRED");
+        assertThat(event.get("reservationId").asString()).isEqualTo(jdbcTemplate.queryForObject(
+                "SELECT reservation_id::text FROM orders WHERE id = ?", String.class, old));
     }
 
     @Test
     void shouldLeavePaidOrdersAlone() throws Exception {
         long paid = orderOf(2, "1 hour");
-        mockMvc.perform(auth(post("/internal/orders/{id}/paid", paid), token("payment-service", "SERVICE")))
-                .andExpect(status().isOk());
+        payOrder(paid, 1);
 
         job.cancelExpiredOrders();
 
         assertThat(statusOf(paid)).isEqualTo("PAID");
-        assertThat(stockOf(iphone)).isEqualTo(8);
-    }
-
-    @Test
-    void shouldKeepOrdersPendingAndTryAgain_whenProductServiceIsDown() throws Exception {
-        long old = orderOf(2, "1 hour");
-        doThrow(new ServiceUnavailableException("Product service")).when(productClient).release(anyList());
-
-        job.cancelExpiredOrders();
-
-        assertThat(statusOf(old)).isEqualTo("PENDING");
-        assertThat(stockOf(iphone)).isEqualTo(8);
-
-        reset(productClient); // product-service is back
-        products.answerFor(productClient);
-        job.cancelExpiredOrders();
-
-        assertThat(statusOf(old)).isEqualTo("CANCELLED");
-        assertThat(stockOf(iphone)).isEqualTo(10);
+        assertThat(outboxTypes()).doesNotContain("order.cancelled"); // a paid order keeps its units
     }
 
     // An order of `quantity` iPhones, placed `age` ago (a PostgreSQL interval)

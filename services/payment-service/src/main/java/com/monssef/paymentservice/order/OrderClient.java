@@ -21,9 +21,4 @@ public class OrderClient {
     public OrderSummary find(Long id) {
         return calls.read(() -> api.find(id));
     }
-
-    // PENDING -> PAID once the card is accepted: 409 if the order is not PENDING any more
-    public OrderSummary markPaid(Long id) {
-        return calls.write(() -> api.markPaid(id));
-    }
 }

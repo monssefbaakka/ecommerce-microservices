@@ -6,7 +6,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.time.Clock;
 
-// Runs the @Scheduled jobs (PendingOrderExpiry) on one background thread of each instance
+// Runs the @Scheduled jobs (PendingOrderExpiry, ReservationSweeper, OutboxPublisher) on the background threads
+// of each instance: several (spring.task.scheduling), so that a slow job does not hold the events back
 @Configuration
 @EnableScheduling
 public class SchedulingConfig {

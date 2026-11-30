@@ -15,6 +15,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -91,7 +92,7 @@ class ProductServiceRetryTest {
         // product-service may have reserved the stock before failing: a second request could reserve it twice
         productService.stubFor(post(RESERVATIONS).willReturn(serverError()));
 
-        assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2))))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                 .isInstanceOf(ServiceUnavailableException.class);
         productService.verify(1, postRequestedFor(urlEqualTo(RESERVATIONS)));
     }
@@ -100,7 +101,7 @@ class ProductServiceRetryTest {
     void reserve_shouldNotSendAgain_whenTheConnectionDrops() {
         productService.stubFor(post(RESERVATIONS).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
-        assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2))))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                 .isInstanceOf(ServiceUnavailableException.class);
         productService.verify(1, postRequestedFor(urlEqualTo(RESERVATIONS)));
     }
@@ -111,7 +112,7 @@ class ProductServiceRetryTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"status\":409,\"message\":\"Not enough stock for product 1 (iPhone 15): 1 left\"}")));
 
-        assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2))))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                 .isInstanceOf(ResponseStatusException.class)
                 .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);

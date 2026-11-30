@@ -29,8 +29,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
                 "resilience4j.circuitbreaker.instances.order-service.wait-duration-in-open-state=300ms"})
 class OrderServiceCircuitBreakerTest {
 
-    private static final String PAID = "/internal/orders/7/paid";
-    private static final String PAID_ORDER = "{\"id\":7,\"userEmail\":\"john@example.com\",\"status\":\"PAID\",\"total\":1999.98}";
+    private static final String ORDER = "/internal/orders/7";
+    private static final String ORDER_JSON = "{\"id\":7,\"userEmail\":\"john@example.com\",\"status\":\"PENDING\",\"total\":1999.98}";
 
     @RegisterExtension
     static WireMockExtension orderService = WireMockExtension.newInstance()
@@ -58,57 +58,55 @@ class OrderServiceCircuitBreakerTest {
 
     @Test
     void shouldOpenAfterFiveFailedCalls_andThenAnswer503WithoutCallingOrderService() {
-        orderService.stubFor(post(PAID).willReturn(serverError()));
+        orderService.stubFor(get(ORDER).willReturn(serverError()));
         for (int i = 0; i < 5; i++) {
-            markPaidExpecting503();
+            findExpecting503();
         }
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
 
         long start = System.nanoTime();
-        markPaidExpecting503();
-        assertThatThrownBy(() -> client.find(7L)).isInstanceOf(ServiceUnavailableException.class);
+        findExpecting503();
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(200));
-        orderService.verify(5, postRequestedFor(urlEqualTo(PAID)));
-        orderService.verify(0, getRequestedFor(urlEqualTo("/internal/orders/7")));
+        orderService.verify(15, getRequestedFor(urlEqualTo(ORDER))); // 3 attempts each: one failed call each
     }
 
     @Test
-    void shouldStayClosed_whenOrderServiceAnswers409() {
-        // An order already paid is the user's problem: order-service works fine
-        orderService.stubFor(post(PAID).willReturn(aResponse().withStatus(409)
+    void shouldStayClosed_whenOrderServiceAnswers404() {
+        // An unknown order is the user's problem: order-service works fine
+        orderService.stubFor(get(ORDER).willReturn(aResponse().withStatus(404)
                 .withHeader("Content-Type", "application/json")
-                .withBody("{\"status\":409,\"message\":\"Order 7 is PAID, only a PENDING order can be paid\"}")));
+                .withBody("{\"status\":404,\"message\":\"Order with id 7 not found\"}")));
 
         for (int i = 0; i < 10; i++) {
-            assertThatThrownBy(() -> client.markPaid(7L))
+            assertThatThrownBy(() -> client.find(7L))
                     .isInstanceOf(ResponseStatusException.class)
                     .isNotInstanceOf(ServiceUnavailableException.class);
         }
 
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
-        orderService.verify(10, postRequestedFor(urlEqualTo(PAID)));
+        orderService.verify(10, getRequestedFor(urlEqualTo(ORDER)));
     }
 
     @Test
     void shouldCloseAgain_onceOrderServiceIsBack() throws InterruptedException {
-        orderService.stubFor(post(PAID).willReturn(serverError()));
+        orderService.stubFor(get(ORDER).willReturn(serverError()));
         for (int i = 0; i < 5; i++) {
-            markPaidExpecting503();
+            findExpecting503();
         }
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
 
-        orderService.stubFor(post(PAID).willReturn(okJson(PAID_ORDER)));
+        orderService.stubFor(get(ORDER).willReturn(okJson(ORDER_JSON)));
         Thread.sleep(400);   // past the wait in the open state: a few calls are let through to test it
 
         for (int i = 0; i < 3; i++) {
-            assertThat(client.markPaid(7L).status()).isEqualTo(OrderStatus.PAID);
+            assertThat(client.find(7L).status()).isEqualTo(OrderStatus.PENDING);
         }
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
-    private void markPaidExpecting503() {
-        assertThatThrownBy(() -> client.markPaid(7L))
+    private void findExpecting503() {
+        assertThatThrownBy(() -> client.find(7L))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .hasMessageContaining("Order service unavailable");
     }

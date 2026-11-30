@@ -48,7 +48,8 @@ public abstract class IntegrationTest {
     // Each test starts from empty tables: tests never depend on the order they run in
     @BeforeEach
     void cleanDatabase() {
-        jdbcTemplate.execute("TRUNCATE products, categories RESTART IDENTITY CASCADE");
+        jdbcTemplate.execute("TRUNCATE products, categories, stock_reservations, processed_events "
+                + "RESTART IDENTITY CASCADE");
     }
 
     protected String adminToken() {

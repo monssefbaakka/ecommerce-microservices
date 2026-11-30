@@ -6,6 +6,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 
@@ -21,9 +22,9 @@ public class BusinessMetrics {
     private final Map<PaymentStatus, Counter> payments = new EnumMap<>(PaymentStatus.class);
 
     public BusinessMetrics(MeterRegistry registry) {
-        for (PaymentStatus status : PaymentStatus.values()) {
+        for (PaymentStatus status : EnumSet.complementOf(EnumSet.of(PaymentStatus.INITIATED))) { // not an outcome
             payments.put(status, Counter.builder("payments")
-                    .description("Payments recorded, by outcome of the card")
+                    .description("Payments settled, by outcome of the card, and refunds")
                     .tag("status", status.name().toLowerCase(Locale.ROOT))
                     .register(registry));
         }

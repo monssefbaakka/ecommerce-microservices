@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.util.List;
+import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -52,7 +53,7 @@ class ProductServiceInstanceDownTest {
         productService.stubFor(post(RESERVATIONS)
                 .willReturn(okJson("[{\"productId\":1,\"name\":\"iPhone 15\",\"price\":999.99,\"quantity\":2}]")));
 
-        assertThat(client.reserve(List.of(new StockLine(1L, 2)))).hasSize(1);
+        assertThat(client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2)))).hasSize(1);
         productService.verify(1, postRequestedFor(urlEqualTo(RESERVATIONS)));
     }
 

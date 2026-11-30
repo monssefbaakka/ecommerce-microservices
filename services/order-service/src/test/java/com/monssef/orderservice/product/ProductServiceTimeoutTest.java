@@ -11,6 +11,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -58,7 +59,7 @@ class ProductServiceTimeoutTest {
         // The stock may be reserved by the time the answer comes: a second request could reserve it twice
         productService.stubFor(post("/internal/stock/reservations").willReturn(okJson("[]").withFixedDelay(2000)));
 
-        assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2))))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                 .isInstanceOf(ServiceUnavailableException.class);
         productService.verify(1, postRequestedFor(urlEqualTo("/internal/stock/reservations")));
     }

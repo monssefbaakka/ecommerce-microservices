@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -65,14 +66,15 @@ public class ProductClient {
     }
 
     // Removes the units from the stock, all lines or none: 404 unknown product, 409 not enough stock
-    public List<ReservedItem> reserve(List<StockLine> lines) {
-        return calls.write(() -> api.reserve(new StockRequest(lines)));
+    public List<ReservedItem> reserve(UUID reservationId, List<StockLine> lines) {
+        return calls.write(() -> api.reserve(new StockRequest(reservationId, lines)));
     }
 
-    // Gives the units back when the order could not be saved after the reservation
-    public void release(List<StockLine> lines) {
+    // Gives the units back when the order could not be saved after the reservation. Can be asked again:
+    // product-service gives them back once
+    public void release(UUID reservationId) {
         calls.write(() -> {
-            api.release(new StockRequest(lines));
+            api.release(new ReleaseRequest(reservationId));
             return null;
         });
     }

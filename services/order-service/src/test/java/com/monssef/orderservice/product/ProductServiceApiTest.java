@@ -33,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -62,7 +63,8 @@ class ProductServiceApiTest {
     static class FeignClientOnly {
     }
 
-    private static final String STOCK_REQUEST = "{\"items\":[{\"productId\":1,\"quantity\":2}]}";
+    private static final String STOCK_REQUEST = "{\"reservationId\":\"7b0f3f3e-6b7c-4a55-9b5e-0f6f4c0f1a11\",\"items\":[{\"productId\":1,\"quantity\":2}]}";
+    private static final UUID RESERVATION = UUID.fromString("7b0f3f3e-6b7c-4a55-9b5e-0f6f4c0f1a11");
 
     @RegisterExtension
     static WireMockExtension productService = WireMockExtension.newInstance()
@@ -120,7 +122,7 @@ class ProductServiceApiTest {
                         [{"productId":1,"name":"iPhone 15","price":999.99,"quantity":2}]
                         """)));
 
-        List<ReservedItem> reserved = api.reserve(new StockRequest(List.of(new StockLine(1L, 2))));
+        List<ReservedItem> reserved = api.reserve(new StockRequest(RESERVATION, List.of(new StockLine(1L, 2))));
 
         assertThat(reserved).containsExactly(new ReservedItem(1L, "iPhone 15", new BigDecimal("999.99"), 2));
         productService.verify(postRequestedFor(urlEqualTo("/internal/stock/reservations"))
@@ -129,13 +131,13 @@ class ProductServiceApiTest {
     }
 
     @Test
-    void release_shouldPostTheLines() {
+    void release_shouldPostTheReservation() {
         productService.stubFor(post("/internal/stock/releases").willReturn(noContent()));
 
-        api.release(new StockRequest(List.of(new StockLine(1L, 2))));
+        api.release(new ReleaseRequest(RESERVATION));
 
         productService.verify(postRequestedFor(urlEqualTo("/internal/stock/releases"))
-                .withRequestBody(equalToJson(STOCK_REQUEST)));
+                .withRequestBody(equalToJson("{\"reservationId\":\"" + RESERVATION + "\"}")));
     }
 
     @Test
@@ -146,7 +148,7 @@ class ProductServiceApiTest {
                          "message":"Not enough stock for product 1 (iPhone 15): 1 left","path":"/internal/stock/reservations"}
                         """)));
 
-        assertThatThrownBy(() -> api.reserve(new StockRequest(List.of(new StockLine(1L, 2)))))
+        assertThatThrownBy(() -> api.reserve(new StockRequest(RESERVATION, List.of(new StockLine(1L, 2)))))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Not enough stock for product 1 (iPhone 15): 1 left")
                 .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
@@ -158,7 +160,7 @@ class ProductServiceApiTest {
         productService.stubFor(post("/internal/stock/reservations")
                 .willReturn(jsonError(404, "{\"status\":404,\"message\":\"Product with id 1 not found\"}")));
 
-        assertThatThrownBy(() -> api.reserve(new StockRequest(List.of(new StockLine(1L, 2)))))
+        assertThatThrownBy(() -> api.reserve(new StockRequest(RESERVATION, List.of(new StockLine(1L, 2)))))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Product with id 1 not found")
                 .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
@@ -169,7 +171,7 @@ class ProductServiceApiTest {
     void reserve_shouldThrow503_whenProductServiceFails() {
         productService.stubFor(post("/internal/stock/reservations").willReturn(serverError()));
 
-        assertThatThrownBy(() -> api.reserve(new StockRequest(List.of(new StockLine(1L, 2)))))
+        assertThatThrownBy(() -> api.reserve(new StockRequest(RESERVATION, List.of(new StockLine(1L, 2)))))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .hasMessageContaining("Product service unavailable");
     }

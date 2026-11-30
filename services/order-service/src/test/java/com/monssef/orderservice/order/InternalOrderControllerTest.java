@@ -8,11 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 
@@ -53,27 +51,6 @@ class InternalOrderControllerTest {
         mockMvc.perform(get("/internal/orders/99"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Order with id 99 not found"));
-    }
-
-    @Test
-    void markPaid_shouldReturnPaidOrder() throws Exception {
-        when(orderService.markPaid(7L)).thenReturn(summary(OrderStatus.PAID));
-
-        mockMvc.perform(post("/internal/orders/7/paid"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PAID"));
-
-        verify(orderService).markPaid(7L);
-    }
-
-    @Test
-    void markPaid_shouldReturn409_whenOrderNotPending() throws Exception {
-        when(orderService.markPaid(7L)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT,
-                "Order 7 is PAID, only a PENDING order can be paid"));
-
-        mockMvc.perform(post("/internal/orders/7/paid"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Order 7 is PAID, only a PENDING order can be paid"));
     }
 
     private OrderSummaryDTO summary(OrderStatus status) {

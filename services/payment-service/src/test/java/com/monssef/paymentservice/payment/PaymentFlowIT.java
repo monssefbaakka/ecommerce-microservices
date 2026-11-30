@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 
@@ -19,7 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// Payment of an order placed in order-service (in memory here): set to PAID through its internal endpoint
+// Payment of an order placed in order-service (in memory here), told about it by an event
 class PaymentFlowIT extends IntegrationTest {
 
     private String user;
@@ -32,7 +33,7 @@ class PaymentFlowIT extends IntegrationTest {
     }
 
     @Test
-    void pay_shouldChargeTheOrderTotalAndSetItPaid() throws Exception {
+    void pay_shouldChargeTheOrderTotalAndTellOrderService() throws Exception {
         MvcResult result = mockMvc.perform(pay(user, orderId, CARD))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orderId").value(orderId))
@@ -43,8 +44,13 @@ class PaymentFlowIT extends IntegrationTest {
         long paymentId = body(result).get("id").asLong();
         assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION)).endsWith("/api/payments/" + paymentId);
 
-        // order-service was told: GET /api/orders/{id} now shows PAID
-        assertThat(statusOf(orderId)).isEqualTo("PAID");
+        // what makes order-service set the order to PAID
+        assertThat(outboxTypes()).containsExactly("payment.succeeded");
+        JsonNode event = lastEvent("payment.succeeded");
+        assertThat(event.get("paymentId").asLong()).isEqualTo(paymentId);
+        assertThat(event.get("orderId").asLong()).isEqualTo(orderId);
+        assertThat(event.get("amount").decimalValue()).isEqualByComparingTo("1999.98");
+        assertThat(charges()).containsExactly("ACCEPTED");
     }
 
     @Test
@@ -60,12 +66,12 @@ class PaymentFlowIT extends IntegrationTest {
         mockMvc.perform(pay(user, orderId, DECLINED_CARD))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("DECLINED"));
-        assertThat(statusOf(orderId)).isEqualTo("PENDING");
+        assertThat(outboxTypes()).isEmpty();
 
         mockMvc.perform(pay(user, orderId, CARD))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
-        assertThat(statusOf(orderId)).isEqualTo("PAID");
+        assertThat(outboxTypes()).containsExactly("payment.succeeded");
     }
 
     @Test
@@ -74,9 +80,10 @@ class PaymentFlowIT extends IntegrationTest {
 
         mockMvc.perform(pay(user, orderId, CARD))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Order %d is PAID, only a PENDING order can be paid"
-                        .formatted(orderId)));
+                // refused here, even while order-service still shows it PENDING
+                .andExpect(jsonPath("$.message").value("Order %d is already paid".formatted(orderId)));
 
+        assertThat(charges()).hasSize(1);
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM payments", Integer.class)).isEqualTo(1);
     }
 
@@ -96,7 +103,7 @@ class PaymentFlowIT extends IntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Order with id %d not found".formatted(orderId)));
 
-        assertThat(statusOf(orderId)).isEqualTo("PENDING");
+        assertThat(charges()).isEmpty();
     }
 
     @Test

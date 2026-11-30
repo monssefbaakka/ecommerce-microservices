@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.fail;
 /**
  * Payments of the same order at the same time, each in its own thread and transaction.
  * Only the advisory lock of PaymentService (pg_advisory_xact_lock on the order id) prevents a double
- * charge here: without it every payment would read the order as PENDING and charge the card.
+ * charge here (with a unique index behind it): every payment reads the order as PENDING.
  */
 class PaymentConcurrencyIT extends IntegrationTest {
 
@@ -41,10 +41,10 @@ class PaymentConcurrencyIT extends IntegrationTest {
                 .allSatisfy(ex -> assertThat(ex).isInstanceOf(ResponseStatusException.class)
                         .extracting(e -> ((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.CONFLICT));
-        assertThat(statusOf(orderId)).isEqualTo("PAID");
+        assertThat(outboxTypes()).containsExactly("payment.succeeded");
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM payments", Integer.class)).isEqualTo(1);
-        // the others stopped at the PAID status, before charging the card
-        assertThat(orders.markPaidCalls()).isEqualTo(1);
+        // the others stopped before charging the card
+        assertThat(charges()).containsExactly("ACCEPTED");
     }
 
     // Starts every payment together and returns the exceptions of the ones that failed

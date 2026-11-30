@@ -6,6 +6,7 @@ import com.monssef.orderservice.cart.CartService;
 import com.monssef.orderservice.cart.dto.CartDTO;
 import com.monssef.orderservice.order.InternalOrderController;
 import com.monssef.orderservice.order.OrderController;
+import com.monssef.orderservice.order.OrderPlacement;
 import com.monssef.orderservice.order.OrderService;
 import com.monssef.orderservice.order.OrderStatus;
 import com.monssef.orderservice.order.dto.OrderDTO;
@@ -55,6 +56,9 @@ class SecurityConfigTest {
     @MockitoBean
     private OrderService orderService;
 
+    @MockitoBean
+    private OrderPlacement orderPlacement;
+
     // --- Any valid token, whatever the role ---
 
     @Test
@@ -77,7 +81,7 @@ class SecurityConfigTest {
 
     @Test
     void placeOrder_shouldReturn201_whenUserToken() throws Exception {
-        when(orderService.placeOrder("john@example.com")).thenReturn(new OrderDTO(
+        when(orderPlacement.placeOrder("john@example.com")).thenReturn(new OrderDTO(
                 7L, OrderStatus.PENDING, List.of(), 0, BigDecimal.ZERO, Instant.now()));
 
         mockMvc.perform(post("/api/orders")
@@ -164,9 +168,8 @@ class SecurityConfigTest {
     }
 
     @Test
-    void markPaid_shouldReturn403_whenUserToken() throws Exception {
-        // A user must not be able to mark their own order as paid without paying
-        mockMvc.perform(post("/internal/orders/7/paid")
+    void internalOrder_shouldReturn403_whenUserToken() throws Exception {
+        mockMvc.perform(get("/internal/orders/7")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor("john@example.com", "USER")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Access denied"));

@@ -19,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,7 +60,7 @@ public abstract class IntegrationTest {
     // Each test starts from an empty table and no orders: tests never depend on the order they run in
     @BeforeEach
     void cleanDatabase() {
-        jdbcTemplate.execute("TRUNCATE payments RESTART IDENTITY");
+        jdbcTemplate.execute("TRUNCATE payments, card_charges, outbox_events RESTART IDENTITY");
         orders = new FakeOrderService();
         orders.answerFor(orderClient); // the mock is reset after each test
     }
@@ -81,8 +82,23 @@ public abstract class IntegrationTest {
         return orders.create(email, total);
     }
 
-    protected String statusOf(long orderId) {
-        return orders.statusOf(orderId);
+    // The events written for the other services, oldest first
+    protected List<String> outboxTypes() {
+        return jdbcTemplate.queryForList("SELECT type FROM outbox_events ORDER BY seq", String.class);
+    }
+
+    protected JsonNode lastEvent(String type) {
+        return objectMapper.readTree(jdbcTemplate.queryForObject(
+                "SELECT payload FROM outbox_events WHERE type = ? ORDER BY seq DESC LIMIT 1", String.class, type));
+    }
+
+    protected String paymentStatus(long id) {
+        return jdbcTemplate.queryForObject("SELECT status FROM payments WHERE id = ?", String.class, id);
+    }
+
+    // What the (simulated) card network did
+    protected List<String> charges() {
+        return jdbcTemplate.queryForList("SELECT status FROM card_charges ORDER BY payment_id", String.class);
     }
 
     protected MockHttpServletRequestBuilder pay(String token, long orderId, String cardNumber) throws Exception {

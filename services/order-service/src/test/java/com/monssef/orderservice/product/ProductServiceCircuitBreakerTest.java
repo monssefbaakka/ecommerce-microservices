@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
@@ -82,7 +83,7 @@ class ProductServiceCircuitBreakerTest {
                 .withBody("{\"status\":409,\"message\":\"Not enough stock for product 1 (iPhone 15): 1 left\"}")));
 
         for (int i = 0; i < 10; i++) {
-            assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2))))
+            assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                     .isInstanceOf(ResponseStatusException.class)
                     .isNotInstanceOf(ServiceUnavailableException.class);
         }
@@ -103,13 +104,13 @@ class ProductServiceCircuitBreakerTest {
         Thread.sleep(400);   // past the wait in the open state: a few calls are let through to test it
 
         for (int i = 0; i < 3; i++) {
-            assertThat(client.reserve(List.of(new StockLine(1L, 2)))).hasSize(1);
+            assertThat(client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2)))).hasSize(1);
         }
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
     private void reserveExpecting503() {
-        assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2))))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .hasMessageContaining("Product service unavailable");
     }

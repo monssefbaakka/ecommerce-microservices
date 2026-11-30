@@ -2,8 +2,8 @@ spring:
   application:
     name: payment-service               # also the name it registers under in Eureka
   datasource:
-    # Its own database: the payments only. The orders live in order-service, which is asked
-    # for the owner, status and total of an order and told when it is paid
+    # Its own database: the payments only. The orders live in order-service, which is asked for the
+    # owner, status and total of an order, and told by an event when its payment succeeded
     url: ${DB_URL:jdbc:postgresql://localhost:5432/payment_db}
     username: ${DB_USER:payment_service}
     password: ${DB_PASSWORD:payment_service}
@@ -30,6 +30,44 @@ spring:
             read-timeout: ${FEIGN_READ_TIMEOUT:5000}         # ms
             # Method, URL, status and time of each call; never the headers, so never the SERVICE token
             logger-level: basic
+
+  task:
+    scheduling:
+      pool:
+        size: 2                         # one per job (SchedulingConfig)
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ecommerce}
+    password: ${RABBITMQ_PASSWORD:ecommerce}
+    connection-timeout: 3s
+    # OutboxPublisher only marks an event as published once the broker confirmed it and routed it to a queue
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      observation-enabled: true         # the trace goes along in the headers of the message
+    listener:
+      simple:
+        # A failing event is tried 5 times (1 s, 2 s, 4 s, 8 s in between), then goes to the dead letter queue
+        default-requeue-rejected: false
+        observation-enabled: true
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+          max-retries: 4
+
+outbox:
+  poll-interval: ${OUTBOX_POLL_INTERVAL:500ms}   # how long an event waits at most before it is published
+  retention: 7d                         # published events are kept this long, to look into a problem
+
+payments:
+  recovery:
+    # A payment still INITIATED after this long is settled by asking the card network (PaymentRecovery).
+    # Much longer than a payment can take (15 s in the gateway)
+    timeout: 2m
+    check-interval: 1m
 
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
@@ -89,7 +127,7 @@ resilience4j:
         wait-duration: 200ms
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
-        # Only when the request never reached order-service: an order is never marked paid twice
+        # Only when the request never reached order-service. No write today: an event tells it about a payment
         retry-exception-predicate: com.monssef.paymentservice.client.RequestNeverSent
 
 eureka:
@@ -146,6 +184,9 @@ management:
         http.server.requests: true
         http.client.requests: true
   health:
+    rabbit:
+      # Without the broker the events wait, the HTTP API still works: not a reason to be DOWN in Eureka
+      enabled: false
     eureka:
       # This indicator reports the status Eureka holds for us, which itself comes from our health:
       # once DOWN (e.g. at startup), the service would stay DOWN forever. Not needed in our own health

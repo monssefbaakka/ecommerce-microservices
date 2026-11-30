@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "management.endpoint.health.validate-group-membership=false"})
 class OrderServiceInstanceDownTest {
 
-    private static final String PAID = "/internal/orders/7/paid";
     private static final String ORDER_JSON = "{\"id\":7,\"userEmail\":\"john@example.com\",\"status\":\"%s\",\"total\":1999.98}";
 
     @RegisterExtension
@@ -46,15 +45,6 @@ class OrderServiceInstanceDownTest {
     private OrderClient client;
 
     // Repeated: the LoadBalancer starts with either instance, both orders must work
-    @RepeatedTest(4)
-    void markPaid_shouldReachTheLiveInstance_andMarkPaidOnlyOnce() {
-        orderService.resetRequests();
-        orderService.stubFor(post(PAID).willReturn(okJson(ORDER_JSON.formatted("PAID"))));
-
-        assertThat(client.markPaid(7L).status()).isEqualTo(OrderStatus.PAID);
-        orderService.verify(1, postRequestedFor(urlEqualTo(PAID)));
-    }
-
     @RepeatedTest(4)
     void find_shouldReachTheLiveInstance() {
         orderService.stubFor(get("/internal/orders/7").willReturn(okJson(ORDER_JSON.formatted("PENDING"))));
