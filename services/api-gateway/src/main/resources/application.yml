@@ -2,6 +2,9 @@ spring:
   application:
     name: api-gateway
   cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s                         # how long the instances of a service are kept (default 35 s)
     gateway:
       server:
         webflux:

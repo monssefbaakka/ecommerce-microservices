@@ -20,6 +20,9 @@ spring:
       ddl-auto: validate
     open-in-view: false
   cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s                         # how long the instances of a service are kept (default 35 s)
     openfeign:
       client:
         config:
@@ -108,6 +111,9 @@ eureka:
     healthcheck:
       enabled: true                     # sends the Actuator status: DOWN (database lost) = no more traffic
     instance-info-replication-interval-seconds: 10   # dev: status changes reach Eureka in 10 s (default 30 s)
+    # Sees product-service started or stopped within seconds. The default (30 s) adds up with the caches of
+    # Eureka and of the load balancer: calls answered 503 long after it was up
+    registry-fetch-interval-seconds: 5
   instance:
     # Address given to the others: localhost in dev, the service name in Docker
     hostname: ${INSTANCE_HOSTNAME:localhost}
