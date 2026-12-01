@@ -27,9 +27,15 @@ scrape_configs:
       # Only the services that publish their metrics: the gateway is registered too, but it faces the
       # internet and exposes no scrape endpoint
       - source_labels: [__meta_eureka_app_name]
-        regex: AUTH-SERVICE|PRODUCT-SERVICE|ORDER-SERVICE|PAYMENT-SERVICE
+        regex: AUTH-SERVICE|PRODUCT-SERVICE|ORDER-SERVICE|PAYMENT-SERVICE|NOTIFICATION-SERVICE
         action: keep
       # "order-service:8083" rather than the Eureka instance id: the same name as in the logs and in Zipkin
       - source_labels: [__meta_eureka_app_instance_hostname, __meta_eureka_app_instance_port]
         separator: ":"
         target_label: instance
+
+  # RabbitMQ itself, one series per queue: the messages waiting, and those in the dead letter queues (.dlq)
+  - job_name: rabbitmq
+    metrics_path: /metrics/per-object
+    static_configs:
+      - targets: ["rabbitmq:15692"]

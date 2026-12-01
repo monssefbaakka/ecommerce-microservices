@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "orders") // "order" is a reserved word in SQL
@@ -50,6 +51,13 @@ public class Order {
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<OrderItem> items = new ArrayList<>();
+
+    // What holds its units in product-service: released when the order is cancelled.
+    // Null for an order placed before the reservations had an id
+    private UUID reservationId;
+
+    // The payment that paid it, in payment-service. Null until then
+    private Long paymentId;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

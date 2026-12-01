@@ -12,10 +12,11 @@
 \getenv product_password PRODUCT_DB_PASSWORD
 \getenv order_password ORDER_DB_PASSWORD
 \getenv payment_password PAYMENT_DB_PASSWORD
+\getenv notification_password NOTIFICATION_DB_PASSWORD
 
 -- Roles
 SELECT format('CREATE ROLE %I', role)
-FROM unnest(ARRAY['auth_service', 'product_service', 'order_service', 'payment_service']) AS role
+FROM unnest(ARRAY['auth_service', 'product_service', 'order_service', 'payment_service', 'notification_service']) AS role
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = role)
 \gexec
 
@@ -23,10 +24,11 @@ ALTER ROLE auth_service    LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'
 ALTER ROLE product_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'product_password';
 ALTER ROLE order_service   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'order_password';
 ALTER ROLE payment_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'payment_password';
+ALTER ROLE notification_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'notification_password';
 
 -- Databases, each one owned by its role: Flyway creates the tables in it
 SELECT format('CREATE DATABASE %I', name)
-FROM unnest(ARRAY['auth_db', 'product_db', 'order_db', 'payment_db']) AS name
+FROM unnest(ARRAY['auth_db', 'product_db', 'order_db', 'payment_db', 'notification_db']) AS name
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = name)
 \gexec
 
@@ -34,9 +36,10 @@ ALTER DATABASE auth_db    OWNER TO auth_service;
 ALTER DATABASE product_db OWNER TO product_service;
 ALTER DATABASE order_db   OWNER TO order_service;
 ALTER DATABASE payment_db OWNER TO payment_service;
+ALTER DATABASE notification_db OWNER TO notification_service;
 
 -- PostgreSQL lets every role connect to every database by default (PUBLIC): only the owner can now
-REVOKE ALL ON DATABASE auth_db, product_db, order_db, payment_db, ecommerce, postgres, template1 FROM PUBLIC;
+REVOKE ALL ON DATABASE auth_db, product_db, order_db, payment_db, notification_db, ecommerce, postgres, template1 FROM PUBLIC;
 
 -- Tables created before the roles. Their identity sequences and indexes follow them
 \connect auth_db

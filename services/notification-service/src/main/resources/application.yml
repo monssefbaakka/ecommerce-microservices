@@ -1,0 +1,111 @@
+spring:
+  application:
+    name: notification-service          # also the name it registers under in Eureka
+  datasource:
+    # Its own database: the emails sent, so that an event delivered twice sends one
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/notification_db}
+    username: ${DB_USER:notification_service}
+    password: ${DB_PASSWORD:notification_service}
+  mail:
+    host: ${SMTP_HOST:localhost}        # Mailpit in dev: it shows the emails instead of delivering them
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      # Without them, an SMTP server that hangs holds the queue forever
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ecommerce}
+    password: ${RABBITMQ_PASSWORD:ecommerce}
+    connection-timeout: 3s
+    listener:
+      simple:
+        # A failing event is tried 5 times (1 s, 2 s, 4 s, 8 s in between), then goes to the dead letter queue
+        default-requeue-rejected: false
+        observation-enabled: true       # the trace of the request that caused the event goes on here
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+          max-retries: 4
+
+notifications:
+  # false: the emails are only recorded, e.g. on a server without SMTP
+  email-enabled: ${EMAIL_ENABLED:false}
+  from: ${EMAIL_FROM:boutique@example.com}
+
+server:
+  port: ${PORT:8085}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    healthcheck:
+      enabled: true
+    instance-info-replication-interval-seconds: 10   # dev: status changes reach Eureka in 10 s (default 30 s)
+  instance:
+    # Registered for Prometheus, which finds its targets there: no service calls this one
+    hostname: ${INSTANCE_HOSTNAME:localhost}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+metrics:
+  scraper:
+    # Account the Prometheus container reads /actuator/prometheus with (HTTP Basic), and nothing else.
+    # dev only default: set METRICS_PASSWORD outside local dev, the same in Prometheus
+    username: ${METRICS_USERNAME:prometheus}
+    password: ${METRICS_PASSWORD:metrics-dev-only}
+
+management:
+  observations:
+    enable:
+      spring.security: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      zipkin:
+        enabled: ${ZIPKIN_ENABLED:false}
+        endpoint: ${ZIPKIN_URL:http://localhost:9411/api/v2/spans}
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  health:
+    # Neither is a reason to be DOWN: the events wait in their queue
+    rabbit:
+      enabled: false
+    mail:
+      enabled: false
+    eureka:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true                   # /actuator/health/liveness and /actuator/health/readiness
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  info:
+    env:
+      enabled: true
+    java:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: Notification service (emails sent on the events of the other services)

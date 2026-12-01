@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -45,6 +46,7 @@ class StockIT extends IntegrationTest {
     private long phones;
     private long iphone;
     private long caseId;
+    private final UUID reservationId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -82,11 +84,66 @@ class StockIT extends IntegrationTest {
         mockMvc.perform(auth(json(post("/internal/stock/reservations"), reservation(iphone, 2, caseId, 1)), serviceToken()))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(auth(json(post("/internal/stock/releases"), reservation(iphone, 2, caseId, 1)), serviceToken()))
-                .andExpect(status().isNoContent());
+        release();
+        release(); // the answer of the first one was lost: the units come back only once
 
         assertThat(stockOf(iphone)).isEqualTo(5);
         assertThat(stockOf(caseId)).isEqualTo(50);
+    }
+
+    @Test
+    void reserve_shouldTakeTheUnitsOnce_whenSentTwice() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(auth(json(post("/internal/stock/reservations"), reservation(iphone, 2, caseId, 1)), serviceToken()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].name").value("iPhone 15"))
+                    .andExpect(jsonPath("$[1].name").value("iPhone 15 Case"));
+        }
+
+        assertThat(stockOf(iphone)).isEqualTo(3);
+        assertThat(stockOf(caseId)).isEqualTo(49);
+    }
+
+    // The reservation timed out, was released, then arrives at last: it must not hold units for nobody
+    @Test
+    void reserve_shouldBeRefused_whenItArrivesAfterItsRelease() throws Exception {
+        release();
+
+        mockMvc.perform(auth(json(post("/internal/stock/reservations"), reservation(iphone, 2, caseId, 1)), serviceToken()))
+                .andExpect(status().isConflict());
+
+        assertThat(stockOf(iphone)).isEqualTo(5);
+    }
+
+    @Test
+    void reserve_shouldLeaveNothingBehind_whenRefused() throws Exception {
+        mockMvc.perform(auth(json(post("/internal/stock/reservations"), reservation(iphone, 6, caseId, 1)), serviceToken()))
+                .andExpect(status().isConflict());
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM stock_reservations", Integer.class)).isZero();
+    }
+
+    @Test
+    void sameReservation_shouldTakeTheUnitsOnce_whenSentByManyAtTheSameTime() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(5);
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < 5; i++) {
+                futures.add(executor.submit(() -> stockService.reserve(reservationId, List.of(new StockLine(iphone, 2)))));
+            }
+            for (Future<?> future : futures) {
+                future.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(stockOf(iphone)).isEqualTo(3);
+    }
+
+    private void release() throws Exception {
+        mockMvc.perform(auth(json(post("/internal/stock/releases"), Map.of("reservationId", reservationId)), serviceToken()))
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -118,7 +175,7 @@ class StockIT extends IntegrationTest {
             for (int i = 0; i < buyers; i++) {
                 futures.add(executor.submit(() -> {
                     start.await();
-                    return stockService.reserve(List.of(new StockLine(last, 1)));
+                    return stockService.reserve(UUID.randomUUID(), List.of(new StockLine(last, 1)));
                 }));
             }
             start.countDown();
@@ -178,7 +235,7 @@ class StockIT extends IntegrationTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             Future<?> pending = transactions.execute(status -> {
-                stockService.reserve(List.of(new StockLine(iphone, 2)));
+                stockService.reserve(UUID.randomUUID(), List.of(new StockLine(iphone, 2)));
                 Future<?> future = executor.submit(change);
                 awaitBlockedTransaction();
                 return future;
@@ -205,7 +262,7 @@ class StockIT extends IntegrationTest {
     }
 
     private Map<String, Object> reservation(long firstId, int firstQuantity, long secondId, int secondQuantity) {
-        return Map.of("items", List.of(
+        return Map.of("reservationId", reservationId, "items", List.of(
                 Map.of("productId", firstId, "quantity", firstQuantity),
                 Map.of("productId", secondId, "quantity", secondQuantity)));
     }

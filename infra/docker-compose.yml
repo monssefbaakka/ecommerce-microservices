@@ -14,7 +14,7 @@ x-spring-container: &spring-container
     resources:
       limits:
         # The JVM takes 75% of it as heap (-XX:MaxRAMPercentage=75.0 in the Dockerfiles). Without a limit,
-        # each of the 6 JVMs would size its heap from the whole memory given to Docker
+        # each of the 7 JVMs would size its heap from the whole memory given to Docker
         memory: 512M
   logging: *logging
 
@@ -38,6 +38,12 @@ x-metrics-scraper: &metrics-scraper
 x-jwt-secret: &jwt-secret
   JWT_SECRET: ${JWT_SECRET:-6zgmDANazeSXzhBAYFVd4mdoJb2vr19a1e+/8Nk+XTU=}   # local dev only, public on GitHub
 
+# RabbitMQ account of the services that publish or read events, merged into their "environment" with "<<: *rabbitmq"
+x-rabbitmq: &rabbitmq
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ecommerce
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-ecommerce}   # local dev only: required on a server
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -51,14 +57,15 @@ services:
       PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product_service}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_service}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_service}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_service}
     networks:   # only the containers that have a database reach it
       - database
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      # Creates auth_db, product_db, order_db and payment_db, and the role that owns each one, on the first start
-      # only. On a volume created before the roles, run it by hand once (see the file): the data is kept
+      # Creates the database of each service and the role that owns it, on the first start only. On a volume
+      # created before one of them, run it by hand once (see the file): the data is kept
       - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     healthcheck:
       # Over TCP: on the first start, the temporary server that runs init-databases.sql only listens on the Unix
@@ -67,6 +74,51 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Carries the events between the services. Management UI on http://localhost:15672 (ecommerce / ecommerce):
+  # queues, and the dead letter queues (.dlq) where the events that keep failing end up.
+  # A broker down loses nothing: the events wait in the outbox of the service that wrote them
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    container_name: ecommerce-rabbitmq
+    hostname: rabbitmq   # the data folder is named after it: without it, the queues are lost with the container
+    restart: unless-stopped
+    environment:   # read when the volume is created, the first time only
+      RABBITMQ_DEFAULT_USER: ecommerce
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ecommerce}
+    networks:   # the services that publish or read events, and Prometheus
+      - messaging
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    logging: *logging
+
+  # Local SMTP server that delivers nothing: the emails of notification-service are read on http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: ecommerce-mailpit
+    profiles: ["app"]
+    restart: unless-stopped
+    networks:
+      - messaging
+    ports:
+      - "8025:8025"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    logging: *logging
 
   # Service registry: every service and the gateway register here and find each other by name
   discovery-server:
@@ -121,8 +173,10 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-secret]
+      <<: [*tracing, *metrics-scraper, *jwt-secret, *rabbitmq]
       DB_URL: jdbc:postgresql://postgres:5432/product_db
       DB_USER: product_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product_service}   # local dev only: required on a server
@@ -132,6 +186,7 @@ services:
     networks:
       - backend
       - database
+      - messaging
     ports:
       - "8082:8082"
 
@@ -146,8 +201,10 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-secret]
+      <<: [*tracing, *metrics-scraper, *jwt-secret, *rabbitmq]
       DB_URL: jdbc:postgresql://postgres:5432/order_db
       DB_USER: order_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_service}   # local dev only: required on a server
@@ -161,6 +218,7 @@ services:
     networks:
       - backend
       - database
+      - messaging
     ports:
       - "8083:8083"
 
@@ -175,8 +233,10 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-secret]
+      <<: [*tracing, *metrics-scraper, *jwt-secret, *rabbitmq]
       DB_URL: jdbc:postgresql://postgres:5432/payment_db
       DB_USER: payment_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_service}   # local dev only: required on a server
@@ -188,8 +248,45 @@ services:
     networks:
       - backend
       - database
+      - messaging
     ports:
       - "8084:8084"
+
+  # Sends an email on the events of order-service and payment-service. No API, and nothing calls it
+  notification-service:
+    <<: *spring-container
+    build: ../services/notification-service
+    image: ecommerce-notification-service:latest
+    container_name: ecommerce-notification-service
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      <<: [*tracing, *metrics-scraper, *rabbitmq]
+      DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      DB_USER: notification_service   # its own role, which cannot connect to the other databases
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_service}   # local dev only: required on a server
+      EUREKA_URL: http://discovery-server:8761/eureka
+      INSTANCE_HOSTNAME: notification-service
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-true}     # off by default on a server, until an SMTP server is set
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      # Optional, set in infra/.env: without a value there, the variable is not set at all in the container
+      SMTP_USERNAME:
+      SMTP_PASSWORD:
+      SMTP_AUTH:
+      SMTP_STARTTLS:
+      EMAIL_FROM:
+    networks:
+      - backend
+      - database
+      - messaging
+    ports:
+      - "8085:8085"
 
   # Single entry point: /api/auth/** to auth-service, /api/products/** and /api/categories/** to product-service,
   # /api/cart/** and /api/orders/** to order-service, /api/payments/** to payment-service (all through Eureka)
@@ -212,6 +309,9 @@ services:
       order-service:
         condition: service_healthy
       payment-service:
+        condition: service_healthy
+      # Not called by the gateway: the stack is up once it is too
+      notification-service:
         condition: service_healthy
     environment:
       <<: *tracing
@@ -294,6 +394,7 @@ services:
         target: /etc/prometheus/metrics-password
     networks:
       - backend      # Eureka and the services it scrapes
+      - messaging    # RabbitMQ, which it scrapes too
       - monitoring   # Grafana, which queries it
     ports:
       - "9090:9090"
@@ -349,13 +450,15 @@ services:
           memory: 384M        # about 220 MB once started
     logging: *logging
 
-# Four networks instead of the default one, each container joins only the ones it needs:
+# Five networks instead of the default one, each container joins only the ones it needs:
 # - backend:    the Spring containers, which find each other through Eureka and call each other (and
 #               Prometheus and Zipkin, which read their metrics and receive their spans)
 # - database:   PostgreSQL and the containers that own a database in it
+# - messaging:  RabbitMQ and the containers that publish or read events (and Prometheus)
 # - edge:       the public side, the gateway and the frontend (and Caddy on the server)
 # - monitoring: Grafana, Prometheus and Zipkin
-# The gateway and Eureka are not on "database": a flaw in the public entry point cannot reach PostgreSQL.
+# The gateway and Eureka are on neither "database" nor "messaging": a flaw in the public entry point cannot
+# reach PostgreSQL or RabbitMQ.
 # The frontend is only on "edge": it reaches the gateway, nothing behind it.
 # The published ports (8090, 5432...) still work from the host: only container to container traffic is split.
 networks:
@@ -363,6 +466,8 @@ networks:
     name: ecommerce-backend
   database:
     name: ecommerce-database
+  messaging:
+    name: ecommerce-messaging
   edge:
     name: ecommerce-edge
   monitoring:
@@ -371,6 +476,7 @@ networks:
 volumes:
   postgres_data:
   prometheus_data:   # the metrics history: kept across restarts and deploys
+  rabbitmq_data:     # the events not handled yet
 
 # Files mounted into the containers, written by Docker Compose from the variables (and their dev defaults)
 configs:

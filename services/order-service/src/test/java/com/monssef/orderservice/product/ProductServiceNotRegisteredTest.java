@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -28,7 +29,7 @@ class ProductServiceNotRegisteredTest {
 
     @Test
     void reserve_shouldThrow503_whenProductServiceIsNotRegistered() {
-        assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2))))
+        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                 .isInstanceOf(ServiceUnavailableException.class);
     }
 }

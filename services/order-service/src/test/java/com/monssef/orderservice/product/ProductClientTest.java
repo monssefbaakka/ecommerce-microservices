@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +34,8 @@ import static org.mockito.Mockito.when;
 // the circuit breaker and the retries in RemoteCallsTest (here: one attempt, never opened)
 @ExtendWith(MockitoExtension.class)
 class ProductClientTest {
+
+    private static final UUID RESERVATION = UUID.randomUUID();
 
     private static final ProductInfo IPHONE = new ProductInfo(1L, "iPhone 15", new BigDecimal("999.99"), 10);
     private static final ProductInfo CASE = new ProductInfo(2L, "Case", new BigDecimal("19.90"), 0);
@@ -91,9 +94,9 @@ class ProductClientTest {
     void reserve_shouldSendTheLinesAndReturnWhatWasReserved() {
         List<StockLine> lines = List.of(new StockLine(1L, 2));
         ReservedItem reserved = new ReservedItem(1L, "iPhone 15", new BigDecimal("999.99"), 2);
-        when(api.reserve(new StockRequest(lines))).thenReturn(List.of(reserved));
+        when(api.reserve(new StockRequest(RESERVATION, lines))).thenReturn(List.of(reserved));
 
-        assertThat(client.reserve(lines)).containsExactly(reserved);
+        assertThat(client.reserve(RESERVATION, lines)).containsExactly(reserved);
     }
 
     @Test
@@ -102,16 +105,14 @@ class ProductClientTest {
                 "Not enough stock for product 1 (iPhone 15): 1 left");
         when(api.reserve(any())).thenThrow(conflict);
 
-        assertThatThrownBy(() -> client.reserve(List.of(new StockLine(1L, 2)))).isSameAs(conflict);
+        assertThatThrownBy(() -> client.reserve(RESERVATION, List.of(new StockLine(1L, 2)))).isSameAs(conflict);
     }
 
     @Test
-    void release_shouldSendTheLines() {
-        List<StockLine> lines = List.of(new StockLine(1L, 2));
+    void release_shouldSendTheReservation() {
+        client.release(RESERVATION);
 
-        client.release(lines);
-
-        verify(api).release(new StockRequest(lines));
+        verify(api).release(new ReleaseRequest(RESERVATION));
     }
 
     @Test
@@ -179,7 +180,7 @@ class ProductClientTest {
     void release_shouldThrow503_whenProductServiceIsUnreachable() {
         doThrow(FeignFailures.connectionRefused()).when(api).release(any());
 
-        assertUnavailable(() -> client.release(List.of(new StockLine(1L, 2))));
+        assertUnavailable(() -> client.release(RESERVATION));
     }
 
     private double fallbacks() {

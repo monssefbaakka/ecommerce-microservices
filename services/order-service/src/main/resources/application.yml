@@ -34,6 +34,37 @@ spring:
             # Method, URL, status and time of each call; never the headers, so never the SERVICE token
             logger-level: basic
 
+  task:
+    scheduling:
+      pool:
+        size: 3                         # one per job (SchedulingConfig)
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ecommerce}
+    password: ${RABBITMQ_PASSWORD:ecommerce}
+    connection-timeout: 3s
+    # OutboxPublisher only marks an event as published once the broker confirmed it and routed it to a queue
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      observation-enabled: true         # the trace goes along in the headers of the message
+    listener:
+      simple:
+        # A failing event is tried 5 times (1 s, 2 s, 4 s, 8 s in between), then goes to the dead letter queue
+        default-requeue-rejected: false
+        observation-enabled: true
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+          max-retries: 4
+
+outbox:
+  poll-interval: ${OUTBOX_POLL_INTERVAL:500ms}   # how long an event waits at most before it is published
+  retention: 7d                         # published events are kept this long, to look into a problem
+
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
   swagger-ui:
@@ -65,6 +96,11 @@ orders:
     timeout: ${ORDER_PENDING_TIMEOUT:30m}
     check-interval: ${ORDER_EXPIRY_CHECK_INTERVAL:1m}   # how often the job looks for expired orders
     batch-size: 100                     # at most this many cancelled per run; the rest on the next runs
+  reservation-sweep:
+    # A reservation without an order after this long is released (ReservationSweeper). Much longer than
+    # placing an order can take (15 s in the gateway), so it never meets one still in progress
+    timeout: 2m
+    check-interval: 1m
 
 resilience4j:
   circuitbreaker:
@@ -161,6 +197,9 @@ management:
         http.server.requests: true
         http.client.requests: true
   health:
+    rabbit:
+      # Without the broker the events wait, the HTTP API still works: not a reason to be DOWN in Eureka
+      enabled: false
     eureka:
       # This indicator reports the status Eureka holds for us, which itself comes from our health:
       # once DOWN (e.g. at startup), the service would stay DOWN forever. Not needed in our own health

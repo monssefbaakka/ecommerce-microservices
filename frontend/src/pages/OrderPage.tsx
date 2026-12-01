@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { orderApi } from "../api/endpoints";
 import type { Payment } from "../api/types";
@@ -7,6 +7,10 @@ import { OrderStatusBadge } from "../components/StatusBadge";
 import { ErrorMessage, Loading, Notice } from "../components/Status";
 import { formatDate, formatPrice } from "../format";
 import { errorMessage, useApi } from "../hooks/useApi";
+
+// order-service hears of an accepted payment through RabbitMQ, usually within a second
+const POLL_INTERVAL_MS = 1000;
+const MAX_POLLS = 15;
 
 export function OrderPage() {
   const id = Number(useParams().id);
@@ -18,16 +22,24 @@ export function OrderPage() {
   const [cancelled, setCancelled] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
-  const onPayment = (payment: Payment) => {
-    setLastPayment(payment);
-    // SUCCEEDED: payment-service has already set the order to PAID in order-service
-    if (payment.status === "SUCCEEDED") {
-      order.reload();
-    }
-  };
+  const [polls, setPolls] = useState(0);
+  const accepted = lastPayment?.status === "SUCCEEDED";
+  // Paid, but the order does not say so yet
+  const waiting = accepted && order.data?.status === "PENDING";
+  const { reload } = order;
 
-  // The units go back to the stock. 409 once paid (or already cancelled), 503 when the stock cannot be
-  // given back yet: the order then stays as it was
+  useEffect(() => {
+    if (!waiting || polls >= MAX_POLLS) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPolls((n) => n + 1);
+      reload();
+    }, POLL_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, polls, reload]);
+
+  // The units go back to the stock a moment later. 409 once paid, or already cancelled
   const onCancel = async () => {
     if (!window.confirm("Annuler cette commande ? Les articles seront remis en stock.")) {
       return;
@@ -73,10 +85,22 @@ export function OrderPage() {
         <Notice tone="success">Commande enregistrée, les articles sont réservés. Il ne reste qu'à la payer.</Notice>
       )}
       {cancelled && status === "CANCELLED" && (
-        <Notice tone="success">Commande annulée, les articles sont remis en stock.</Notice>
+        <Notice tone="success">Commande annulée, les articles retournent en stock.</Notice>
       )}
-      {lastPayment?.status === "SUCCEEDED" && (
-        <Notice tone="success">Paiement accepté pour la carte se terminant par {lastPayment.cardLast4}. Merci !</Notice>
+      {accepted && status !== "CANCELLED" && (
+        <Notice tone="success">
+          Paiement accepté pour la carte se terminant par {lastPayment.cardLast4}. Merci !
+          {waiting &&
+            (polls < MAX_POLLS
+              ? " Mise à jour de la commande…"
+              : " La commande sera mise à jour sous peu, inutile de payer à nouveau.")}
+        </Notice>
+      )}
+      {(lastPayment?.status === "REFUNDED" || (accepted && status === "CANCELLED")) && (
+        <Notice tone="warning">La commande a été annulée entre-temps : le paiement est remboursé.</Notice>
+      )}
+      {(lastPayment?.status === "FAILED" || lastPayment?.status === "INITIATED") && (
+        <Notice tone="warning">Le paiement n'a pas abouti. Consulte « Mes paiements » avant de réessayer.</Notice>
       )}
       {lastPayment?.status === "DECLINED" && (
         <Notice tone="warning">
@@ -118,11 +142,11 @@ export function OrderPage() {
             </tfoot>
           </table>
         </div>
-        {status === "PENDING" && (
+        {status === "PENDING" && !waiting && (
           <aside className="card">
             <h2>Paiement</h2>
             <p className="price">{formatPrice(total)}</p>
-            <PaymentForm orderId={id} onPayment={onPayment} />
+            <PaymentForm orderId={id} onPayment={setLastPayment} />
             <div className="order-cancel">
               <ErrorMessage message={cancelError} />
               <button type="button" className="button button-danger" disabled={cancelling} onClick={onCancel}>

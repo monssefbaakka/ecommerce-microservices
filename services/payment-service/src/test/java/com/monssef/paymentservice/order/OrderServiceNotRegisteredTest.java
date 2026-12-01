@@ -23,10 +23,4 @@ class OrderServiceNotRegisteredTest {
                 .isInstanceOf(ServiceUnavailableException.class)
                 .hasMessageContaining("Order service unavailable");
     }
-
-    @Test
-    void markPaid_shouldThrow503_whenOrderServiceIsNotRegistered() {
-        assertThatThrownBy(() -> client.markPaid(7L))
-                .isInstanceOf(ServiceUnavailableException.class);
-    }
 }

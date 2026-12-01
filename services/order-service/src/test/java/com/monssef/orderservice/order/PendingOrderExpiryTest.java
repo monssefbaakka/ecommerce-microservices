@@ -1,6 +1,5 @@
 package com.monssef.orderservice.order;
 
-import com.monssef.orderservice.client.ServiceUnavailableException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -57,16 +56,5 @@ class PendingOrderExpiryTest {
         job().cancelExpiredOrders();
 
         verify(orderService).expire(5L, DEADLINE);
-    }
-
-    @Test
-    void cancelExpiredOrders_shouldStop_whenProductServiceIsUnavailable() {
-        when(orderService.findExpiredIds(DEADLINE, 100)).thenReturn(List.of(3L, 5L));
-        when(orderService.expire(3L, DEADLINE)).thenThrow(new ServiceUnavailableException("Product service"));
-
-        job().cancelExpiredOrders();
-
-        // the next ones would fail the same way: left PENDING for the next run
-        verify(orderService, never()).expire(5L, DEADLINE);
     }
 }

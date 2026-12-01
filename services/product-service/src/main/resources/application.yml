@@ -19,6 +19,23 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ecommerce}
+    password: ${RABBITMQ_PASSWORD:ecommerce}
+    listener:
+      simple:
+        # A failing event is tried 5 times (1 s, 2 s, 4 s, 8 s in between), then goes to the dead letter queue
+        default-requeue-rejected: false
+        observation-enabled: true       # the trace of the request that caused the event goes on here
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+          max-retries: 4
+
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
   swagger-ui:
@@ -89,6 +106,9 @@ management:
       percentiles-histogram:
         http.server.requests: true
   health:
+    rabbit:
+      # Without the broker the events wait, the HTTP API still works: not a reason to be DOWN in Eureka
+      enabled: false
     eureka:
       # This indicator reports the status Eureka holds for us, which itself comes from our health:
       # once DOWN (e.g. at startup), the service would stay DOWN forever. Not needed in our own health

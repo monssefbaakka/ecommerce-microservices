@@ -8,3 +8,8 @@ orders:
     # The job never fires by itself during the tests (first run one day after startup): the tests that
     # need it call PendingOrderExpiry themselves, on orders they made old
     check-interval: 1d
+  reservation-sweep:
+    check-interval: 1d                  # same for ReservationSweeper
+
+outbox:
+  poll-interval: 1d                     # and for OutboxPublisher

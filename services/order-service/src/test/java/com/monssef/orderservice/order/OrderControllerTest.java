@@ -47,12 +47,15 @@ class OrderControllerTest {
     private OrderService orderService;
 
     @MockitoBean
+    private OrderPlacement orderPlacement;
+
+    @MockitoBean
     private JwtService jwtService; // required by SecurityConfig (JWT filter)
 
     @Test
     @WithMockUser(username = EMAIL) // the email is what the JWT filter puts in the principal
     void placeOrder_shouldReturn201WithLocation() throws Exception {
-        when(orderService.placeOrder(EMAIL)).thenReturn(order());
+        when(orderPlacement.placeOrder(EMAIL)).thenReturn(order());
 
         mockMvc.perform(post("/api/orders"))
                 .andExpect(status().isCreated())
@@ -64,13 +67,13 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.totalQuantity").value(2))
                 .andExpect(jsonPath("$.total").value(1999.98));
 
-        verify(orderService).placeOrder(EMAIL);
+        verify(orderPlacement).placeOrder(EMAIL);
     }
 
     @Test
     @WithMockUser(username = EMAIL)
     void placeOrder_shouldReturn400_whenCartIsEmpty() throws Exception {
-        when(orderService.placeOrder(EMAIL))
+        when(orderPlacement.placeOrder(EMAIL))
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart is empty"));
 
         mockMvc.perform(post("/api/orders"))
@@ -81,7 +84,7 @@ class OrderControllerTest {
     @Test
     @WithMockUser(username = EMAIL)
     void placeOrder_shouldReturn409_whenNotEnoughStock() throws Exception {
-        when(orderService.placeOrder(EMAIL)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT,
+        when(orderPlacement.placeOrder(EMAIL)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT,
                 "Not enough stock for product 1 (iPhone 15): 1 left")); // passed on from product-service
 
         mockMvc.perform(post("/api/orders"))
@@ -92,7 +95,7 @@ class OrderControllerTest {
     @Test
     @WithMockUser(username = EMAIL)
     void placeOrder_shouldReturn503_whenProductServiceIsDown() throws Exception {
-        when(orderService.placeOrder(EMAIL)).thenThrow(
+        when(orderPlacement.placeOrder(EMAIL)).thenThrow(
                 new ServiceUnavailableException("Product service"));
 
         mockMvc.perform(post("/api/orders"))
@@ -106,14 +109,14 @@ class OrderControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
 
-        verifyNoInteractions(orderService);
+        verifyNoInteractions(orderService, orderPlacement);
     }
 
     @Test
     @WithMockUser(username = "admin@example.com", roles = "ADMIN")
     void placeOrder_shouldBeAllowed_whenAdmin() throws Exception {
         // Ordering is open to any logged-in user, not only USER
-        when(orderService.placeOrder("admin@example.com")).thenReturn(order());
+        when(orderPlacement.placeOrder("admin@example.com")).thenReturn(order());
 
         mockMvc.perform(post("/api/orders"))
                 .andExpect(status().isCreated());
@@ -154,7 +157,7 @@ class OrderControllerTest {
         mockMvc.perform(get("/api/orders"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(orderService);
+        verifyNoInteractions(orderService, orderPlacement);
     }
 
     @Test
@@ -183,7 +186,7 @@ class OrderControllerTest {
         mockMvc.perform(get("/api/orders/7"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(orderService);
+        verifyNoInteractions(orderService, orderPlacement);
     }
 
     @Test
@@ -221,21 +224,11 @@ class OrderControllerTest {
     }
 
     @Test
-    @WithMockUser(username = EMAIL)
-    void cancel_shouldReturn503_whenProductServiceIsDown() throws Exception {
-        when(orderService.cancel(EMAIL, 7L)).thenThrow(new ServiceUnavailableException("Product service"));
-
-        mockMvc.perform(post("/api/orders/7/cancel"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.message").value("Product service unavailable"));
-    }
-
-    @Test
     void cancel_shouldReturn401_whenAnonymous() throws Exception {
         mockMvc.perform(post("/api/orders/7/cancel"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(orderService);
+        verifyNoInteractions(orderService, orderPlacement);
     }
 
     private OrderDTO order() {

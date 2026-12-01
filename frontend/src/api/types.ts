@@ -95,7 +95,7 @@ export interface Order {
 }
 
 // payment-service
-export type PaymentStatus = "SUCCEEDED" | "DECLINED";
+export type PaymentStatus = "INITIATED" | "SUCCEEDED" | "DECLINED" | "FAILED" | "REFUNDED";
 
 export interface Payment {
   id: number;

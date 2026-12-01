@@ -48,14 +48,6 @@ class OrderClientTest {
     }
 
     @Test
-    void markPaid_shouldReturnThePaidOrder() {
-        OrderSummary paid = new OrderSummary(7L, "john@example.com", OrderStatus.PAID, new BigDecimal("1999.98"));
-        when(api.markPaid(7L)).thenReturn(paid);
-
-        assertThat(client.markPaid(7L).status()).isEqualTo(OrderStatus.PAID);
-    }
-
-    @Test
     void find_shouldLetThe404OfTheDecoderThrough() {
         ResponseStatusException notFound = new ResponseStatusException(HttpStatus.NOT_FOUND, "Order with id 99 not found");
         when(api.find(99L)).thenThrow(notFound);
@@ -64,26 +56,10 @@ class OrderClientTest {
     }
 
     @Test
-    void markPaid_shouldLetThe409OfTheDecoderThrough() {
-        ResponseStatusException conflict = new ResponseStatusException(HttpStatus.CONFLICT,
-                "Order 7 is PAID, only a PENDING order can be paid");
-        when(api.markPaid(7L)).thenThrow(conflict);
-
-        assertThatThrownBy(() -> client.markPaid(7L)).isSameAs(conflict);
-    }
-
-    @Test
     void find_shouldThrow503_whenOrderServiceIsUnreachable() {
         when(api.find(7L)).thenThrow(FeignFailures.connectionRefused());
 
         assertUnavailable(() -> client.find(7L));
-    }
-
-    @Test
-    void markPaid_shouldThrow503_whenOrderServiceIsUnreachable() {
-        when(api.markPaid(7L)).thenThrow(FeignFailures.connectionRefused());
-
-        assertUnavailable(() -> client.markPaid(7L));
     }
 
     private void assertUnavailable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

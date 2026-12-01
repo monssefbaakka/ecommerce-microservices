@@ -26,7 +26,8 @@ public class PaymentDTO {
     @Schema(description = "Montant débité : le total de la commande", example = "1999.98")
     private BigDecimal amount;
 
-    @Schema(description = "SUCCEEDED (commande PAID) ou DECLINED (commande toujours PENDING)", example = "SUCCEEDED")
+    @Schema(description = "INITIATED (en cours), SUCCEEDED (la commande passe PAID), DECLINED (commande toujours PENDING), "
+            + "FAILED (carte non débitée) ou REFUNDED (commande annulée entre-temps)", example = "SUCCEEDED")
     private PaymentStatus status;
 
     @Schema(description = "4 derniers chiffres de la carte", example = "4242")

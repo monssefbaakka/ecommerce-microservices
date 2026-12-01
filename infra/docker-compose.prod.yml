@@ -6,12 +6,13 @@
 # (run from infra/ by deploy.sh, which also picks the image version)
 #
 # What changes compared to the local stack:
-#   - no port of the stack is published any more: the main file opens 3000, 5432, 8081 to 8084, 8761 and 8090
+#   - no port of the stack is published any more: the main file opens 3000, 5432, 5672, 8081 to 8085, 8761 and 8090
 #     to every network interface, so on a server PostgreSQL and every service would face the internet. Docker
 #     writes its own iptables rules, a host firewall (ufw) does not stop them. Only Caddy listens on 80 / 443;
 #   - Caddy, in front of the gateway and the frontend, gets and renews the HTTPS certificate of DOMAIN;
 #   - no dev default for the secrets: JWT_SECRET, POSTGRES_PASSWORD, the password of each service's PostgreSQL role
-#     (AUTH_, PRODUCT_, ORDER_ and PAYMENT_DB_PASSWORD), METRICS_PASSWORD and GRAFANA_ADMIN_PASSWORD must be set in
+#     (AUTH_, PRODUCT_, ORDER_, PAYMENT_ and NOTIFICATION_DB_PASSWORD), RABBITMQ_PASSWORD, METRICS_PASSWORD and
+#     GRAFANA_ADMIN_PASSWORD must be set in
 #     infra/.env, or "docker compose" stops before starting anything;
 #   - PostgreSQL restarts with the server, and its logs rotate like the others.
 #
@@ -25,6 +26,10 @@ x-jwt-secret: &jwt-secret
 x-metrics-password: &metrics-password
   METRICS_PASSWORD: ${METRICS_PASSWORD:?METRICS_PASSWORD must be set in infra/.env (openssl rand -base64 24)}
 
+# No dev default either for the RabbitMQ account of the services
+x-rabbitmq-password: &rabbitmq-password
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set in infra/.env (openssl rand -hex 24)}
+
 services:
   postgres:
     environment:
@@ -35,6 +40,7 @@ services:
       PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?PRODUCT_DB_PASSWORD must be set in infra/.env}
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD must be set in infra/.env}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD must be set in infra/.env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
     restart: unless-stopped
     logging:
@@ -58,24 +64,44 @@ services:
 
   product-service:
     environment:
-      <<: [*jwt-secret, *metrics-password]
+      <<: [*jwt-secret, *metrics-password, *rabbitmq-password]
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?PRODUCT_DB_PASSWORD must be set in infra/.env}
       DEMO_DATA: ${DEMO_DATA:-false}
     ports: !reset []
 
   order-service:
     environment:
-      <<: [*jwt-secret, *metrics-password]
+      <<: [*jwt-secret, *metrics-password, *rabbitmq-password]
       DB_PASSWORD: ${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
 
   payment-service:
     environment:
-      <<: [*jwt-secret, *metrics-password]
+      <<: [*jwt-secret, *metrics-password, *rabbitmq-password]
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
 
   # Reached by Caddy only, on the "edge" network
+  notification-service:
+    environment:
+      <<: [*metrics-password, *rabbitmq-password]
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD must be set in infra/.env}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-false}   # nothing is sent until SMTP_HOST and the rest are set in infra/.env
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+    ports: !reset []
+
+  rabbitmq:
+    environment:
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set in infra/.env (openssl rand -hex 24)}
+    # The management UI through an SSH tunnel only
+    ports: !override
+      - "127.0.0.1:15672:15672"
+
+  # Local dev only
+  mailpit:
+    profiles: !override ["never"]
+    ports: !reset []
+
   api-gateway:
     ports: !reset []
 

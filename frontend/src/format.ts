@@ -22,8 +22,11 @@ export const orderStatusLabels: Record<OrderStatus, string> = {
 };
 
 export const paymentStatusLabels: Record<PaymentStatus, string> = {
+  INITIATED: "En cours",
   SUCCEEDED: "Accepté",
   DECLINED: "Refusé",
+  FAILED: "Non débité",
+  REFUNDED: "Remboursé",
 };
 
 // "1 article", "3 articles"

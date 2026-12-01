@@ -26,7 +26,7 @@ class BusinessMetricsTest {
 
         assertThat(payments("succeeded")).isEqualTo(1);
         assertThat(payments("declined")).isEqualTo(2);
-        assertThat(registry.get("payments").counters()).hasSize(2); // one series per outcome, no other tag
+        assertThat(registry.get("payments").counters()).hasSize(4); // one series per outcome, no other tag
     }
 
     private double payments(String status) {

@@ -25,5 +25,5 @@ public interface ProductServiceApi {
     List<ReservedItem> reserve(@RequestBody StockRequest request);
 
     @PostMapping("/stock/releases")
-    void release(@RequestBody StockRequest request);
+    void release(@RequestBody ReleaseRequest request);
 }

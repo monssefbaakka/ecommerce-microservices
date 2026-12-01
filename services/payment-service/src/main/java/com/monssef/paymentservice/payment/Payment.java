@@ -30,7 +30,7 @@ public class Payment {
     private Long id;
 
     // Id of the order in order-service, without foreign key (another database).
-    // An order can have several attempts, at most one SUCCEEDED (the order is then PAID)
+    // An order can have several attempts, at most one INITIATED or SUCCEEDED (idx_payments_one_active_per_order)
     @Column(name = "order_id", nullable = false)
     private Long orderId;
 

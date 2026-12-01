@@ -1,5 +1,6 @@
 package com.monssef.productservice.stock;
 
+import com.monssef.productservice.stock.dto.ReleaseRequest;
 import com.monssef.productservice.stock.dto.ReservedItem;
 import com.monssef.productservice.stock.dto.StockRequest;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -23,15 +24,17 @@ public class StockController {
 
     private final StockService stockService;
 
-    // 200 with the name and price of each product, 404 if one is unknown, 409 if one lacks stock
+    // 200 with the name and price of each product, 404 if one is unknown, 409 if one lacks stock or if the
+    // reservation was released. Sent again with the same id: the same 200, and the stock changes only once
     @PostMapping("/reservations")
     public List<ReservedItem> reserve(@Valid @RequestBody StockRequest request) {
-        return stockService.reserve(request.getItems());
+        return stockService.reserve(request.getReservationId(), request.getItems());
     }
 
+    // 204 whether it was reserved, already released or never received
     @PostMapping("/releases")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void release(@Valid @RequestBody StockRequest request) {
-        stockService.release(request.getItems());
+    public void release(@Valid @RequestBody ReleaseRequest request) {
+        stockService.release(request.getReservationId());
     }
 }

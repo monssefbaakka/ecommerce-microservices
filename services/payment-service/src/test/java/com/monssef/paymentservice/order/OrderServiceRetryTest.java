@@ -1,6 +1,5 @@
 package com.monssef.paymentservice.order;
 
-import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.monssef.paymentservice.client.ServiceUnavailableException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -28,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OrderServiceRetryTest {
 
     private static final String ORDER = "/internal/orders/7";
-    private static final String PAID = "/internal/orders/7/paid";
 
     @RegisterExtension
     static WireMockExtension orderService = WireMockExtension.newInstance()
@@ -84,22 +82,5 @@ class OrderServiceRetryTest {
                 .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
         orderService.verify(1, getRequestedFor(urlEqualTo(ORDER)));
-    }
-
-    @Test
-    void markPaid_shouldNotSendAgain_whenOrderServiceFails() {
-        // order-service may have marked the order PAID before failing: a second request would answer 409
-        orderService.stubFor(post(PAID).willReturn(serverError()));
-
-        assertThatThrownBy(() -> client.markPaid(7L)).isInstanceOf(ServiceUnavailableException.class);
-        orderService.verify(1, postRequestedFor(urlEqualTo(PAID)));
-    }
-
-    @Test
-    void markPaid_shouldNotSendAgain_whenTheConnectionDrops() {
-        orderService.stubFor(post(PAID).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
-
-        assertThatThrownBy(() -> client.markPaid(7L)).isInstanceOf(ServiceUnavailableException.class);
-        orderService.verify(1, postRequestedFor(urlEqualTo(PAID)));
     }
 }

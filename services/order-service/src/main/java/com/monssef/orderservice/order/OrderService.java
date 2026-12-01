@@ -1,16 +1,11 @@
 package com.monssef.orderservice.order;
 
-import com.monssef.orderservice.cart.Cart;
-import com.monssef.orderservice.cart.CartRepository;
 import com.monssef.orderservice.common.BusinessMetrics;
 import com.monssef.orderservice.common.ResourceNotFoundException;
 import com.monssef.orderservice.order.dto.OrderDTO;
 import com.monssef.orderservice.order.dto.OrderSummaryDTO;
-import com.monssef.orderservice.product.ProductClient;
-import com.monssef.orderservice.product.ProductInfo;
-import com.monssef.orderservice.product.ReservedItem;
-import com.monssef.orderservice.product.StockLine;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,51 +16,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Orders of the logged-in user. Like the cart, every method takes the email
- * from the JWT, so a user can only ever place or read their own orders.
+ * Orders of the logged-in user, once placed (OrderPlacement). Like the cart, every method for a user takes
+ * the email from the JWT, so a user can only ever read or cancel their own orders.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class OrderService {
 
     private final OrderRepository orderRepository;
-    private final CartRepository cartRepository;
-    private final ProductClient productClient;
+    private final OrderEvents events;
     private final OrderMapper mapper;
     private final BusinessMetrics metrics;
-
-    // Turns the cart into an order and empties the cart. product-service removes the units from the stock
-    // (all lines or none: 409 if one lacks stock) and gives the name and price to copy into the order.
-    // The cart stays locked until the commit, so a double click on "order" places only one order
-    @Transactional
-    public OrderDTO placeOrder(String email) {
-        Cart cart = cartRepository.findForUpdateByUserEmail(email)
-                .orElseThrow(OrderService::emptyCart);
-        dropDeletedProducts(cart);
-        if (cart.getItems().isEmpty()) {
-            throw emptyCart();
-        }
-        List<StockLine> lines = cart.getItems().stream()
-                .map(item -> new StockLine(item.getProductId(), item.getQuantity()))
-                .toList();
-        List<ReservedItem> reserved = productClient.reserve(lines); // 404 / 409 / 503: nothing changed
-        try {
-            Order order = new Order(email);
-            reserved.forEach(order::addItem);
-            Order saved = orderRepository.saveAndFlush(order);
-            cart.getItems().clear(); // orphanRemoval deletes the cart lines
-            metrics.orderPlaced(); // once the order is saved: a refused or failed order is not counted
-            return mapper.toDto(saved);
-        } catch (RuntimeException e) {
-            // The stock is already taken in product-service: give it back, the order does not exist
-            productClient.release(lines);
-            throw e;
-        }
-    }
 
     public Page<OrderDTO> findAll(String email, Pageable pageable) {
         return orderRepository.findByUserEmail(email, pageable).map(mapper::toDto);
@@ -85,23 +50,39 @@ public class OrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order", id));
     }
 
-    // Called by payment-service once the card is accepted. The row is locked until the commit:
-    // an order can only go from PENDING to PAID once (409 otherwise)
+    // The card was charged (event payment.succeeded). The row is locked until the commit: an order goes from
+    // PENDING to PAID once. Cancelled or expired meanwhile, or paid by another payment, it answers with
+    // order.payment-rejected, and payment-service refunds the card
     @Transactional
-    public OrderSummaryDTO markPaid(Long id) {
-        Order order = orderRepository.findForUpdateById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Order", id));
-        if (order.getStatus() != OrderStatus.PENDING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Order %d is %s, only a PENDING order can be paid".formatted(id, order.getStatus()));
+    public void applyPayment(PaymentSucceeded payment) {
+        Order order = orderRepository.findForUpdateById(payment.orderId()).orElse(null);
+        if (order != null && payment.paymentId().equals(order.getPaymentId())) {
+            return; // this payment is the one that paid it
+        }
+        String refusal = refusal(order, payment);
+        if (refusal != null) {
+            log.warn("Payment {} of order {} rejected: {}", payment.paymentId(), payment.orderId(), refusal);
+            events.paymentRejected(payment, refusal);
+            return;
         }
         order.setStatus(OrderStatus.PAID); // saved by dirty checking
-        return mapper.toSummary(order);
+        order.setPaymentId(payment.paymentId());
+        events.paid(order);
     }
 
-    // The user gives up an unpaid order: it becomes CANCELLED and its units go back to product-service.
-    // Same row lock as markPaid: a payment and a cancellation of one order run one after the other,
-    // and the second one gets a 409. 503 when product-service cannot take the stock back: nothing changes
+    private static String refusal(Order order, PaymentSucceeded payment) {
+        if (order == null) {
+            return "unknown order";
+        }
+        if (order.getStatus() != OrderStatus.PENDING) {
+            return "order is " + order.getStatus();
+        }
+        return order.getTotal().compareTo(payment.amount()) == 0 ? null : "wrong amount";
+    }
+
+    // The user gives up an unpaid order: it becomes CANCELLED, and the event order.cancelled gives its units back
+    // in product-service. Same row lock as applyPayment: a payment and a cancellation of one order run one after
+    // the other. Payment second: the card is refunded. Cancellation second: 409
     @Transactional
     public OrderDTO cancel(String email, Long id) {
         Order order = orderRepository.findForUpdateByIdAndUserEmail(id, email)
@@ -110,8 +91,7 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Order %d is %s, only a PENDING order can be cancelled".formatted(id, order.getStatus()));
         }
-        cancelAndReleaseStock(order);
-        metrics.orderCancelled(CancelReason.CUSTOMER);
+        cancel(order, CancelReason.CUSTOMER);
         return mapper.toDto(order);
     }
 
@@ -128,32 +108,15 @@ public class OrderService {
         if (order == null || order.getStatus() != OrderStatus.PENDING || !order.getCreatedAt().isBefore(deadline)) {
             return false;
         }
-        cancelAndReleaseStock(order);
-        metrics.orderCancelled(CancelReason.EXPIRED);
+        cancel(order, CancelReason.EXPIRED);
         return true;
     }
 
-    // The new status is written first (the row is already locked, so this cannot fail on a conflict),
-    // then product-service takes the units back, then the commit. If product-service refuses or is down,
-    // the exception rolls the status back: the order stays PENDING with its stock, nothing is lost.
-    // Left open, like after an order that could not be saved: a release that reached product-service
-    // but whose answer was lost (timeout) rolls back here, and the units would be given back again on
-    // the next try. An outbox would close it
-    private void cancelAndReleaseStock(Order order) {
+    // The status and the event are committed together: the stock goes back if, and only if, the order is cancelled,
+    // even with product-service down (it takes the units back once it is up again)
+    private void cancel(Order order, CancelReason reason) {
         order.setStatus(OrderStatus.CANCELLED);
-        orderRepository.flush();
-        productClient.release(order.getItems().stream()
-                .map(item -> new StockLine(item.getProductId(), item.getQuantity()))
-                .toList());
-    }
-
-    // A product deleted in product-service since it was added simply leaves the cart, as the cart shows it
-    private void dropDeletedProducts(Cart cart) {
-        Map<Long, ProductInfo> products = productClient.findAll(cart.getProductIds());
-        cart.getItems().removeIf(item -> !products.containsKey(item.getProductId()));
-    }
-
-    private static ResponseStatusException emptyCart() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart is empty");
+        events.cancelled(order, reason);
+        metrics.orderCancelled(reason);
     }
 }

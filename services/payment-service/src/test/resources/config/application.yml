@@ -2,3 +2,11 @@
 # The application has no default JWT key: the tests sign and check their tokens with this one
 jwt:
   secret: dGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC0xMjM=   # same as TestTokens.SECRET
+
+# The jobs never fire by themselves during the tests: the tests that need them call them
+outbox:
+  poll-interval: 1d
+
+payments:
+  recovery:
+    check-interval: 1d

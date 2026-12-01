@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.fail;
 /**
  * Orders placed at the same time, each in its own thread and transaction.
  * product-service decides who gets the last unit (its own row locks, tested in its StockIT):
- * here the losers must get its 409 and leave no order behind, and the cart lock of OrderService
+ * here the losers must get its 409 and leave no order behind, and the cart lock of OrderPlacement
  * must stop a double click from ordering the same cart twice.
  */
 class OrderConcurrencyIT extends IntegrationTest {
@@ -29,7 +29,7 @@ class OrderConcurrencyIT extends IntegrationTest {
     private static final int BUYERS = 5;
 
     @Autowired
-    private OrderService orderService;
+    private OrderPlacement orderPlacement;
 
     @Test
     void lastUnit_shouldBeSoldOnlyOnce() throws Exception {
@@ -75,7 +75,7 @@ class OrderConcurrencyIT extends IntegrationTest {
             for (String email : emails) {
                 futures.add(executor.submit(() -> {
                     start.await();
-                    return orderService.placeOrder(email);
+                    return orderPlacement.placeOrder(email);
                 }));
             }
             start.countDown();

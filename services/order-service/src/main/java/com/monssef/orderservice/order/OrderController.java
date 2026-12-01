@@ -36,6 +36,7 @@ import java.security.Principal;
 public class OrderController {
 
     private final OrderService orderService;
+    private final OrderPlacement orderPlacement;
 
     // No body: the order is built from the cart of the logged-in user
     @PostMapping
@@ -48,7 +49,7 @@ public class OrderController {
             @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content)
     })
     public ResponseEntity<OrderDTO> placeOrder(@Parameter(hidden = true) Principal principal) {
-        OrderDTO created = orderService.placeOrder(principal.getName());
+        OrderDTO created = orderPlacement.placeOrder(principal.getName());
         // 201 Created + Location header: /api/orders/{id}
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
@@ -88,14 +89,13 @@ public class OrderController {
     // An action on the order rather than a DELETE: the order stays in the history, CANCELLED
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Annuler une commande",
-            description = "Annule une de mes commandes non payées et rend son stock. Une commande non payée "
-                    + "est aussi annulée d'elle-même après un délai (30 minutes par défaut)")
+            description = "Annule une de mes commandes non payées ; son stock est rendu juste après. Une commande "
+                    + "non payée est aussi annulée d'elle-même après un délai (30 minutes par défaut)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Commande annulée",
                     content = @Content(schema = @Schema(implementation = OrderDTO.class))),
             @ApiResponse(responseCode = "404", description = "Commande introuvable ou d'un autre utilisateur", content = @Content),
             @ApiResponse(responseCode = "409", description = "Commande déjà payée ou annulée", content = @Content),
-            @ApiResponse(responseCode = "503", description = "Stock impossible à rendre pour l'instant : la commande ne change pas", content = @Content),
             @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content)
     })
     public OrderDTO cancel(@Parameter(hidden = true) Principal principal,
