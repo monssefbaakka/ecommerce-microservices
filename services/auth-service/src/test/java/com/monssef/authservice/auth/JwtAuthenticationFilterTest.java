@@ -1,5 +1,6 @@
 package com.monssef.authservice.auth;
 
+import com.monssef.authservice.support.TestKeys;
 import com.monssef.authservice.user.Role;
 import com.monssef.authservice.user.User;
 import org.junit.jupiter.api.AfterEach;
@@ -19,10 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // Plain unit test: no Spring context, real JwtService with a test key
 class JwtAuthenticationFilterTest {
 
-    // 32 bytes, Base64-encoded: the minimum for HS256
-    private static final String SECRET = "dGVzdC1zZWNyZXQtdGVzdC1zZWNyZXQtdGVzdC0xMjM=";
-
-    private final JwtService jwtService = new JwtService(SECRET, Duration.ofHours(1));
+    private final JwtService jwtService = new JwtService(TestKeys.PRIVATE_KEY, Duration.ofHours(1));
     private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService);
 
     @AfterEach
@@ -78,7 +76,7 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void shouldStayAnonymous_whenTokenIsExpired() throws Exception {
-        JwtService expiredService = new JwtService(SECRET, Duration.ofSeconds(-1));
+        JwtService expiredService = new JwtService(TestKeys.PRIVATE_KEY, Duration.ofSeconds(-1));
         String token = expiredService.generateToken(user("john@example.com", Role.USER));
         MockFilterChain chain = new MockFilterChain();
 
