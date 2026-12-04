@@ -8,8 +8,6 @@ import com.monssef.paymentservice.payment.dto.PaymentDTO;
 import com.monssef.paymentservice.payment.dto.PaymentRequest;
 import com.monssef.paymentservice.support.TestTokens;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -41,10 +39,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(PaymentController.class)
 @Import({SecurityConfig.class, JwtService.class}) // real JwtService, not a mock
-@TestPropertySource(properties = "jwt.secret=" + TestTokens.SECRET)
+@TestPropertySource(properties = {"jwt.public-key=" + TestTokens.PUBLIC_KEY,
+        "jwt.service-secret=" + TestTokens.SERVICE_SECRET})
 class SecurityConfigTest {
 
-    private static final String OTHER_SECRET = "b3RoZXItc2VjcmV0LW90aGVyLXNlY3JldC1vdGhlci0x";
 
     @Autowired
     private MockMvc mockMvc;
@@ -95,7 +93,7 @@ class SecurityConfigTest {
 
     @Test
     void pay_shouldReturn401_whenTokenIsExpired() throws Exception {
-        String token = TestTokens.create(TestTokens.SECRET, "john@example.com", "USER", Duration.ofSeconds(-1));
+        String token = TestTokens.create("john@example.com", "USER", Duration.ofSeconds(-1));
 
         assertUnauthorized(pay("Bearer " + token));
     }
@@ -103,7 +101,15 @@ class SecurityConfigTest {
     @Test
     void pay_shouldReturn401_whenTokenIsSignedWithAnotherKey() throws Exception {
         // Forged token to pay as someone else: right format, wrong signature
-        String token = TestTokens.create(OTHER_SECRET, "john@example.com", "USER", Duration.ofHours(1));
+        String token = TestTokens.withAnotherRsaKey("john@example.com", "USER");
+
+        assertUnauthorized(pay("Bearer " + token));
+    }
+
+    // payment-service holds the key of the SERVICE tokens to sign its own: it must not let anyone pay as a user
+    @Test
+    void pay_shouldReturn401_whenAUserTokenIsSignedWithTheServiceKey() throws Exception {
+        String token = TestTokens.hmac(TestTokens.SERVICE_SECRET, "john@example.com", "USER", Duration.ofHours(1));
 
         assertUnauthorized(pay("Bearer " + token));
     }
@@ -114,7 +120,7 @@ class SecurityConfigTest {
         String token = Jwts.builder()
                 .subject("john@example.com")
                 .expiration(Date.from(Instant.now().plus(Duration.ofHours(1))))
-                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(TestTokens.SECRET)))
+                .signWith(TestTokens.privateKey(), Jwts.SIG.RS256)
                 .compact();
 
         assertUnauthorized(pay("Bearer " + token));

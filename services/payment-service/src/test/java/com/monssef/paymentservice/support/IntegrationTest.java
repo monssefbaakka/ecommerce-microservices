@@ -54,8 +54,6 @@ public abstract class IntegrationTest {
 
     protected FakeOrderService orders;
 
-    @Value("${jwt.secret}")
-    private String jwtSecret;
 
     // Each test starts from an empty table and no orders: tests never depend on the order they run in
     @BeforeEach
@@ -71,7 +69,7 @@ public abstract class IntegrationTest {
     }
 
     protected String token(String email, String role) {
-        return "Bearer " + TestTokens.create(jwtSecret, email, role, Duration.ofHours(1));
+        return "Bearer " + TestTokens.create(email, role, Duration.ofHours(1));
     }
 
     protected String adminToken() {
