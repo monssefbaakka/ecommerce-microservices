@@ -203,19 +203,26 @@ Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observabi
 |---|---|
 | Transport | Caddy terminates HTTPS with a Let's Encrypt certificate it renews itself; HTTP is redirected |
 | Exposure | Only Caddy publishes a port on the server; Eureka, Zipkin, Prometheus and Grafana listen on the loopback, reached through an SSH tunnel |
-| Identity | auth-service hashes passwords with BCrypt and signs a JWT (HS256, `sub` = email, `role`, 1 h) |
-| Authorization | Each service checks the signature, expiry and role of the token itself, without a database call: the gateway forwards the `Authorization` header and checks nothing |
+| Identity | auth-service hashes passwords with BCrypt and signs a JWT (RS256, `sub` = email, `role`, 1 h) with a private key no other service has |
+| Authorization | Each service checks the signature, expiry and role of the token itself with the public key, which cannot sign, without a database call: the gateway forwards the `Authorization` header and checks nothing |
 | Roles | `USER` for every account created by `/register`; `ADMIN` only for the account created at start-up from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; `SERVICE` only for tokens a service signs for its own calls |
-| Internal endpoints | `/internal/**` is not routed by the gateway and only accepts a `SERVICE` token |
+| Internal endpoints | `/internal/**` is not routed by the gateway and only accepts a `SERVICE` token, signed with a key of its own (`SERVICE_TOKEN_SECRET`) that cannot make a user token |
 | Ownership | The email of the token picks the cart, orders and payments: another user's order answers **404**, like a missing one |
 | Databases | A service logs in with its own PostgreSQL role, neither superuser nor allowed to connect to another database, and only gets its own password: Compose passes each container the variables it names, not the whole `infra/.env` |
-| Secrets | `JWT_SECRET`, `POSTGRES_PASSWORD`, the password of each service's role, `METRICS_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` live in `infra/.env` on the server; the production Compose file refuses to start without them, and the services have no default JWT key (CI checks it). GitHub only holds the SSH key of the deploy user |
+| Secrets | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `SERVICE_TOKEN_SECRET`, `POSTGRES_PASSWORD`, the password of each service's role, `METRICS_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` live in `infra/.env` on the server; the production Compose file refuses to start without them, and the services have no default token key (CI checks it). GitHub only holds the SSH key of the deploy user |
 | Containers | Every image runs as a non-root user and has a `HEALTHCHECK`; CI fails an image that does not |
 | Actuator | `health` and `info` are public, `metrics` and `flyway` need an `ADMIN` token, `prometheus` only opens to the scraper account (HTTP Basic, in a filter chain of its own), every other endpoint is closed. The gateway and Eureka do not expose their metrics |
 
-The same `JWT_SECRET` must be set in auth-service, product-service, order-service and payment-service: a token
-signed by one is accepted by all of them. The services have no default key: started without `JWT_SECRET`, they
-stop at startup. Only the local Compose file sets a dev-only key, so that `docker compose up` works as is.
+Two kinds of tokens, each with its own key ([ADR 0008](adr/0008-rs256-user-tokens-and-a-separate-service-key.md)):
+
+| Token | Signed by, with | Checked by, with | Role |
+|---|---|---|---|
+| User | auth-service, `JWT_PRIVATE_KEY` (RS256) | every service, `JWT_PUBLIC_KEY` | `USER` or `ADMIN`, never `SERVICE` |
+| Service, for `/internal/**` | order-service and payment-service, `SERVICE_TOKEN_SECRET` (HS256) | product-service and order-service, the same key | `SERVICE` only |
+
+A leaked environment of product-service, order-service or payment-service gives no account: their public key
+cannot sign a token, and their service key only opens `/internal/**`. The services have no default key and stop at
+startup without theirs. Only the local Compose file sets dev-only keys, so that `docker compose up` works as is.
 
 ## From a commit to the server
 
