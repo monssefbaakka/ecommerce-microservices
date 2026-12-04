@@ -78,10 +78,13 @@ server:
     include-message: always             # show error messages (dev only)
 
 jwt:
-  # Same key as auth-service, which signs the tokens.
-  # No default: started without JWT_SECRET, the service stops at startup ("Could not resolve placeholder
-  # 'JWT_SECRET'"). Docker Compose sets a dev-only key, the tests their own (src/test/resources/config)
-  secret: ${JWT_SECRET}   # Base64, at least 256 bits (HS256)
+  # Public key of auth-service (RS256), which signs the user tokens: X.509, one line of Base64 (DER) or PEM.
+  # It checks tokens, it cannot sign one.
+  public-key: ${JWT_PUBLIC_KEY}
+  # Key of the SERVICE tokens of /internal/** (HS256), the same in order-service, payment-service and
+  # product-service only: Base64, 256 bits at least. Neither has a default: without them the service stops at
+  # startup. Docker Compose sets dev-only keys, the tests their own (src/test/resources/config)
+  service-secret: ${SERVICE_TOKEN_SECRET}
   # Lifetime of the SERVICE token signed for each call to product-service
   service-token-validity: 5m
 
