@@ -10,7 +10,7 @@ One job per Maven project (the six services), run in parallel. The migrations an
 
 | Step | What it does |
 |---|---|
-| No default JWT key | Fails if an `application.yml` gives `JWT_SECRET` a default: that key would be public on GitHub, and a deploy that forgets the variable would accept tokens anyone can sign |
+| No default JWT key | Fails if an `application.yml` gives `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` or `SERVICE_TOKEN_SECRET` a default: that key would be public on GitHub, and a deploy that forgets the variable would accept tokens anyone can sign |
 | Build, test and package | `./mvnw -B verify`: compile, unit and slice tests, executable jar, integration tests on PostgreSQL with Testcontainers, coverage report. Each integration test starts the application on an empty database: the Flyway migrations run, then Hibernate validates the tables against the entities, so a broken migration or a forgotten one fails the build |
 | No integration test skipped | Fails the job if any `*IT` was skipped. On a laptop without Docker they are skipped on purpose, but in CI a green run must mean they ran |
 | Job summary | Number of unit and integration tests, line coverage and jar size, shown on the run page |

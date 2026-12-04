@@ -73,11 +73,15 @@ docker compose -f infra/docker-compose.yml --profile app stop   # --profile app 
 ## Run a service without Docker
 
 Start PostgreSQL alone (`docker compose -f infra/docker-compose.yml up -d`, the databases are created on the
-first start), set a JWT key in the shell (the services have no default), then start each one in its own
+first start), set the token keys in the shell (the services have no default), then start each one in its own
 terminal, in this order:
 
 ```bash
-export JWT_SECRET=$(openssl rand -base64 32)                # the same value in every terminal
+# Once: a key pair and a service key. Then the same three exports in every terminal
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.pem   # outside the repository
+export JWT_PRIVATE_KEY=$(openssl pkcs8 -topk8 -nocrypt -in jwt.pem -outform DER | base64 -w0)
+export JWT_PUBLIC_KEY=$(openssl pkey -in jwt.pem -pubout -outform DER | base64 -w0)
+export SERVICE_TOKEN_SECRET=$(openssl rand -base64 32)
 cd services/discovery-server && ./mvnw spring-boot:run   # wait for "Started", dashboard on :8761
 cd services/auth-service && ./mvnw spring-boot:run       # on Windows: mvnw spring-boot:run
 cd services/product-service && ./mvnw spring-boot:run
