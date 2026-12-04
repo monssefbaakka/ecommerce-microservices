@@ -32,11 +32,17 @@ x-metrics-scraper: &metrics-scraper
   METRICS_USERNAME: ${METRICS_USERNAME:-prometheus}
   METRICS_PASSWORD: ${METRICS_PASSWORD:-metrics-dev-only}   # local dev only: set it in infra/.env on a server
 
-# Key auth-service signs the tokens with and the other services check them with, merged into their
-# "environment" with "<<: *jwt-secret". The services have no default of their own: this dev-only key lets
-# "docker compose up" work out of the box. JWT_SECRET in infra/.env replaces it; the production file has no default
-x-jwt-secret: &jwt-secret
-  JWT_SECRET: ${JWT_SECRET:-6zgmDANazeSXzhBAYFVd4mdoJb2vr19a1e+/8Nk+XTU=}   # local dev only, public on GitHub
+# Keys of the tokens. The services have no default of their own: these dev-only keys, public on GitHub, let
+# "docker compose up" work out of the box. The same variables in infra/.env replace them; the production file has
+# no default. The private key signs the user tokens and only goes to auth-service ("<<: *jwt-signing-key")
+x-jwt-signing-key: &jwt-signing-key
+  JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDixRli8jkineLo971fwtFsuCCWRnjh6bskTzFbETv8GdiQr4auUMb0Rv3pNv/FBZ0hR4kmGRhwXMm+g1JKIctQb6Oi6lNAXgfezfoMdddEdzsVcF2q36Uo+5NMz5tfLkgRLQpJDHyF7ZfvgqlbXKS/2wXPU2o2TjyTsR9ujigyzLLgLBbXtsihPbENtFURKA5+w4ooV3xJ0njBd1G31JZT/o3EVoQuzpljCdTQ3tkwW+r2rzPAXFmpaZCZQsc/hxpCzO+laqYc3tHHLsQ8Vy+/EbWlO/es82vCNEzLJLWf0+CMe6qM9OopGdNZYFbpO/+/lrmINjg0fpXVK7UYZ4bLAgMBAAECggEAVino9vktb3NJZBa57HhkRaiCrUbSqJg8RNQYX09hmO0jJfqjtHk511hgIuyEa5Kx/RKm0ISJjiwbddmE+2jyzTnWFdFuV49C80wVXgWqiTe6ie9bj9EResx4UB+0HArEVE5mUZI+gE7iQ53EhtPhP4rTns7FlSPODZon5MR8DqyUSNE5VOMsQblFUdCGvDvZpbi1glFRbjfCJqg7x7acmiYBwyUKW3ZKVM1sO4O5/Kx+rjEHVgBiQkzM8HLAkW7U4j+hIsOHtp8vX/yHf/pc7SI66NolnufAVcWAoDhmQTetYvRnHu39vM9BRKg3W0N/Er1UcrqQcDEcx53Ha7/xfQKBgQD+6odBwBJRIaXuH4CHui/HPzSKtOnGHfYNDhXRBLjqbV4lybBZCndp+7I8dwpJni5y6vjf3MVyoAPwTQbAiuEYAWT1MGbEJXHcAq8T1waJNOy2z+7yqYwsO8g9zl1wURxUky/9udvinyxBlQ88is8cAXIOe/bqaro/AU/32rrwJwKBgQDju+8mDNkOI8RePLimw7yYl4+p6WOL+YFSRIG+N/65NiKIVy+aetQ1YX6+MF6U7Ev1D1bOXEEvpBEKdPVvWAhNd4Mn8w1tqV3mLOiYut7tt3wtxz3fHRnK11OCfzOnORPEWHmFLfdMIeJc49ZFeaefsuRobffvVAdo043yPeQ2vQKBgC/XvILulYF8mzPR3cGbhBQVHLtbsPRp8yAIILgV9s6osB7Pd7V+bWMKxizq+pdOhNE0oHkDaltVBOg4zKeeaRikSlpqNx9hF7l/F3TVyng94p987w/EGnbC0ZYoAQlvb62/4iXwmAA0d43nd/CY7L4I12s4gOMGHOZuTJ/sAWHJAoGBAIzh83VHl3Ou3skpqVXJWz/O6xpC/slWJhGdveHORC+R9NUBkrpvaB5J3R2NUMWyVN8aiSoKWm09gylD553lCOXbnHC3ZMRFdYhymcX6PPU0gIbVbko7d3xLrybYyDyYC8l4rlycbhNUFvQ+Io1CUFd0VObhuPL+ucK4tWR5s1fFAoGBANFDo+iNeQ95HPKUDK3CA9etQsJrKePO1PyCQG2/mym/4SQO41RGnR/fsvRXkwGWBWTfhap2UDe/ZIT2vC8i3RfufN1wlIPiueGyzOgDzHU8OOyXTNQAdJKgoUExOTio1NZhoUNFR5JNc52qqSSGuoGdIC2Ky8e2T/aQKV+0ouHI}
+
+# What product-service, order-service and payment-service get ("<<: *jwt-checking-keys"): the public half of that
+# key, which checks a user token but cannot sign one, and the key of the SERVICE tokens they send each other
+x-jwt-checking-keys: &jwt-checking-keys
+  JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4sUZYvI5Ip3i6Pe9X8LRbLgglkZ44em7JE8xWxE7/BnYkK+GrlDG9Eb96Tb/xQWdIUeJJhkYcFzJvoNSSiHLUG+joupTQF4H3s36DHXXRHc7FXBdqt+lKPuTTM+bXy5IES0KSQx8he2X74KpW1ykv9sFz1NqNk48k7Efbo4oMsyy4CwW17bIoT2xDbRVESgOfsOKKFd8SdJ4wXdRt9SWU/6NxFaELs6ZYwnU0N7ZMFvq9q8zwFxZqWmQmULHP4caQszvpWqmHN7Rxy7EPFcvvxG1pTv3rPNrwjRMyyS1n9PgjHuqjPTqKRnTWWBW6Tv/v5a5iDY4NH6V1Su1GGeGywIDAQAB}
+  SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:-zlmfOFx+y9Dlurx3G61MBIKU23abcAF/vLnrUl43/eo=}
 
 # RabbitMQ account of the services that publish or read events, merged into their "environment" with "<<: *rabbitmq"
 x-rabbitmq: &rabbitmq
@@ -145,7 +151,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-secret]
+      <<: [*tracing, *metrics-scraper, *jwt-signing-key]
       DB_URL: jdbc:postgresql://postgres:5432/auth_db
       DB_USER: auth_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_service}   # local dev only: required on a server
@@ -176,7 +182,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-secret, *rabbitmq]
+      <<: [*tracing, *metrics-scraper, *jwt-checking-keys, *rabbitmq]
       DB_URL: jdbc:postgresql://postgres:5432/product_db
       DB_USER: product_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD:-product_service}   # local dev only: required on a server
@@ -204,7 +210,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-secret, *rabbitmq]
+      <<: [*tracing, *metrics-scraper, *jwt-checking-keys, *rabbitmq]
       DB_URL: jdbc:postgresql://postgres:5432/order_db
       DB_USER: order_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${ORDER_DB_PASSWORD:-order_service}   # local dev only: required on a server
@@ -236,7 +242,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-secret, *rabbitmq]
+      <<: [*tracing, *metrics-scraper, *jwt-checking-keys, *rabbitmq]
       DB_URL: jdbc:postgresql://postgres:5432/payment_db
       DB_USER: payment_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_service}   # local dev only: required on a server
