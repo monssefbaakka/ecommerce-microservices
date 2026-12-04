@@ -58,7 +58,7 @@ public abstract class IntegrationTest {
         return "Bearer " + TestTokens.create("john@example.com", "USER", Duration.ofHours(1));
     }
 
-    // What order-service sends to /internal: a token it signs itself with the shared key
+    // What order-service sends to /internal: a token it signs itself with SERVICE_TOKEN_SECRET
     protected String serviceToken() {
         return "Bearer " + TestTokens.create("order-service", "SERVICE", Duration.ofMinutes(5));
     }
