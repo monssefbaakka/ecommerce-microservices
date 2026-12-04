@@ -204,6 +204,7 @@ Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observabi
 | Transport | Caddy terminates HTTPS with a Let's Encrypt certificate it renews itself; HTTP is redirected |
 | Exposure | Only Caddy publishes a port on the server; Eureka, Zipkin, Prometheus and Grafana listen on the loopback, reached through an SSH tunnel |
 | Identity | auth-service hashes passwords with BCrypt and signs a JWT (HS256, `sub` = email, `role`, 1 h) |
+| Brute force | The gateway lets each client IP address send 10 `login` / `register` requests in a row, then one every 6 s; past it, **429** without calling auth-service |
 | Authorization | Each service checks the signature, expiry and role of the token itself, without a database call: the gateway forwards the `Authorization` header and checks nothing |
 | Roles | `USER` for every account created by `/register`; `ADMIN` only for the account created at start-up from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; `SERVICE` only for tokens a service signs for its own calls |
 | Internal endpoints | `/internal/**` is not routed by the gateway and only accepts a `SERVICE` token |
