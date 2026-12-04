@@ -42,8 +42,6 @@ public abstract class IntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
-    @Value("${jwt.secret}")
-    private String jwtSecret;
 
     // Each test starts from empty tables: tests never depend on the order they run in
     @BeforeEach
@@ -53,16 +51,16 @@ public abstract class IntegrationTest {
     }
 
     protected String adminToken() {
-        return "Bearer " + TestTokens.create(jwtSecret, "admin@example.com", "ADMIN", Duration.ofHours(1));
+        return "Bearer " + TestTokens.create("admin@example.com", "ADMIN", Duration.ofHours(1));
     }
 
     protected String userToken() {
-        return "Bearer " + TestTokens.create(jwtSecret, "john@example.com", "USER", Duration.ofHours(1));
+        return "Bearer " + TestTokens.create("john@example.com", "USER", Duration.ofHours(1));
     }
 
     // What order-service sends to /internal: a token it signs itself with the shared key
     protected String serviceToken() {
-        return "Bearer " + TestTokens.create(jwtSecret, "order-service", "SERVICE", Duration.ofMinutes(5));
+        return "Bearer " + TestTokens.create("order-service", "SERVICE", Duration.ofMinutes(5));
     }
 
     protected long createCategory(String adminToken, String name) throws Exception {

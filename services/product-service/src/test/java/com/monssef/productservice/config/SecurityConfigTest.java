@@ -9,8 +9,6 @@ import com.monssef.productservice.product.dto.ProductDTO;
 import com.monssef.productservice.product.dto.ProductRequest;
 import com.monssef.productservice.support.TestTokens;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -41,10 +39,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest({ProductController.class, CategoryController.class})
 @Import({SecurityConfig.class, JwtService.class}) // real JwtService, not a mock
-@TestPropertySource(properties = "jwt.secret=" + TestTokens.SECRET)
+@TestPropertySource(properties = {"jwt.public-key=" + TestTokens.PUBLIC_KEY,
+        "jwt.service-secret=" + TestTokens.SERVICE_SECRET})
 class SecurityConfigTest {
 
-    private static final String OTHER_SECRET = "b3RoZXItc2VjcmV0LW90aGVyLXNlY3JldC1vdGhlci0x";
 
     @Autowired
     private MockMvc mockMvc;
@@ -127,7 +125,7 @@ class SecurityConfigTest {
 
     @Test
     void createProduct_shouldReturn401_whenTokenIsExpired() throws Exception {
-        String token = TestTokens.create(TestTokens.SECRET, "admin@example.com", "ADMIN", Duration.ofSeconds(-1));
+        String token = TestTokens.create("admin@example.com", "ADMIN", Duration.ofSeconds(-1));
 
         assertUnauthorized(createProduct("Bearer " + token));
     }
@@ -135,7 +133,15 @@ class SecurityConfigTest {
     @Test
     void createProduct_shouldReturn401_whenTokenIsSignedWithAnotherKey() throws Exception {
         // Forged ADMIN token: right format, wrong signature
-        String token = TestTokens.create(OTHER_SECRET, "admin@example.com", "ADMIN", Duration.ofHours(1));
+        String token = TestTokens.withAnotherRsaKey("admin@example.com", "ADMIN");
+
+        assertUnauthorized(createProduct("Bearer " + token));
+    }
+
+    // The key of the SERVICE tokens is in three services: it must not make an ADMIN
+    @Test
+    void createProduct_shouldReturn401_whenAnAdminTokenIsSignedWithTheServiceKey() throws Exception {
+        String token = TestTokens.hmac(TestTokens.SERVICE_SECRET, "admin@example.com", "ADMIN", Duration.ofHours(1));
 
         assertUnauthorized(createProduct("Bearer " + token));
     }
@@ -146,7 +152,7 @@ class SecurityConfigTest {
         String token = Jwts.builder()
                 .subject("admin@example.com")
                 .expiration(Date.from(Instant.now().plus(Duration.ofHours(1))))
-                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(TestTokens.SECRET)))
+                .signWith(TestTokens.privateKey(), Jwts.SIG.RS256)
                 .compact();
 
         assertUnauthorized(createProduct("Bearer " + token));
