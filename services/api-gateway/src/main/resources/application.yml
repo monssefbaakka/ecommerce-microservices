@@ -21,6 +21,17 @@ spring:
               uri: lb://auth-service
               predicates:
                 - Path=/api/auth/**
+              filters:
+                # Login and register only: a password tried in a loop, or accounts created by a script, get a
+                # 429 before reaching auth-service. One bucket per client IP (RateLimitConfig) of CAPACITY
+                # requests in a row, refilled one token at a time over PERIOD: 10 at once, then one every 6 s
+                - name: RequestRateLimiter
+                  args:
+                    bucket4j-rate-limiter.capacity: ${AUTH_RATE_LIMIT_CAPACITY:10}
+                    bucket4j-rate-limiter.refill-tokens: ${AUTH_RATE_LIMIT_CAPACITY:10}
+                    bucket4j-rate-limiter.refill-period: ${AUTH_RATE_LIMIT_PERIOD:1m}
+                    # An error rather than an empty 429: GatewayErrorAttributes gives it the common JSON format
+                    throw-on-limit: true
             - id: product-service
               uri: lb://product-service
               predicates:

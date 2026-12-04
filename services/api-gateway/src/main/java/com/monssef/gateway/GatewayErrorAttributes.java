@@ -5,6 +5,7 @@ import org.springframework.boot.webflux.error.DefaultErrorAttributes;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -15,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Errors raised by the gateway itself (no route, service down or too slow) get the same JSON as the errors
+ * Errors raised by the gateway itself (no route, service down or too slow, too many requests) get the same JSON as the errors
  * of the services: {status, error, message, path, errors}. Errors returned by a service pass through as is.
  */
 @Component
@@ -45,6 +46,11 @@ public class GatewayErrorAttributes extends DefaultErrorAttributes {
             HttpStatus status = HttpStatus.resolve(statusError.getStatusCode().value());
             return status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR;
         }
+        // Thrown by the RequestRateLimiter filter (throw-on-limit) when a client has used up its requests: 429
+        if (error instanceof HttpClientErrorException clientError) {
+            HttpStatus status = HttpStatus.resolve(clientError.getStatusCode().value());
+            return status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR;
+        }
         return HttpStatus.INTERNAL_SERVER_ERROR;
     }
 
@@ -55,6 +61,10 @@ public class GatewayErrorAttributes extends DefaultErrorAttributes {
     private String messageOf(Throwable error, HttpStatus status) {
         if (status == HttpStatus.NOT_FOUND) {
             return "No route for this path";
+        }
+        if (status == HttpStatus.TOO_MANY_REQUESTS) {
+            // Shown as is by the frontend, like the messages of the services
+            return "Trop de tentatives. Réessaie dans une minute.";
         }
         if (status == HttpStatus.SERVICE_UNAVAILABLE) {
             // "Unable to find instance for auth-service" when no instance is registered in Eureka

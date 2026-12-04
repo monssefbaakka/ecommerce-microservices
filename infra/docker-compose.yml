@@ -317,6 +317,9 @@ services:
       <<: *tracing
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: api-gateway
+      # Requests to /api/auth/** per client IP: this many in a row, then the bucket refills over the period
+      AUTH_RATE_LIMIT_CAPACITY: ${AUTH_RATE_LIMIT_CAPACITY:-10}
+      AUTH_RATE_LIMIT_PERIOD: ${AUTH_RATE_LIMIT_PERIOD:-1m}
     networks:   # no database: PostgreSQL is not even resolvable from here
       - backend
       - edge    # reached by the frontend (and by Caddy on the server)
