@@ -8,8 +8,8 @@ Each service also serves its own Swagger UI: auth-service on `:8081`, product-se
 
 | Method | URL | Description | Codes |
 |---|---|---|---|
-| POST | /api/auth/register | Create an account (role USER) | 201, 400, 409 |
-| POST | /api/auth/login | Log in and get a JWT | 200, 400, 401 |
+| POST | /api/auth/register | Create an account (role USER) | 201, 400, 409, 429 |
+| POST | /api/auth/login | Log in and get a JWT | 200, 400, 401, 429 |
 
 Request body: `{ "email": "john@example.com", "password": "secret123" }`.
 The password must be 8 to 72 characters long. It is stored hashed (BCrypt) and never returned.
@@ -23,6 +23,17 @@ Login takes the same body and returns:
 The token is signed with RS256 by auth-service, the only service with the private key. The other services check it
 with the public key, which cannot sign a token. It holds the email (`sub`) and the role (`role`), and expires after 1 h.
 An unknown email and a wrong password return the same 401, so the API does not reveal which accounts exist.
+
+Through the gateway, `register` and `login` share a limit per client IP address: 10 requests in a row, then one
+more every 6 s. Past it, the gateway answers **429** (`"Trop de tentatives. Réessaie dans une minute."`) without
+calling auth-service, so a password cannot be tried in a loop. Every answer of `/api/auth/**` carries
+`X-RateLimit-Remaining`, the requests left. The client IP is the last `X-Forwarded-For` entry, written by Caddy
+(or the nginx of the frontend locally), else the address of the connection.
+
+| Variable (api-gateway) | Role | Default |
+|---|---|---|
+| `AUTH_RATE_LIMIT_CAPACITY` | Requests in a row per client IP | `10` |
+| `AUTH_RATE_LIMIT_PERIOD` | Time for an empty bucket to fill again, one request at a time | `1m` |
 
 | Variable | Role | Default |
 |---|---|---|
@@ -243,6 +254,7 @@ Every error has the same JSON format, whether it comes from a service, from Spri
 | 405 | Method not supported (`Allow` header with the possible methods) |
 | 409 | Conflict: name already taken, not enough stock, database constraint |
 | 415 | `Content-Type` not supported (JSON is expected) |
+| 429 | Too many `register` / `login` requests from the same IP address (gateway) |
 | 500 | Unexpected error |
 | 503 | Called service stopped, not registered in Eureka, failing, too slow, or its circuit breaker open. Except `GET /api/cart`: **200** with `productsUpToDate: false` |
 | 504 | The gateway did not get the answer of the service within 15 s |
