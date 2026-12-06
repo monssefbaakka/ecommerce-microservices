@@ -5,6 +5,8 @@ import com.monssef.authservice.user.Role;
 import com.monssef.authservice.user.User;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -44,15 +46,16 @@ class JwtAuthenticationFilterTest {
         assertThat(chain.getRequest()).isNotNull(); // the chain went on
     }
 
-    @Test
-    void shouldGrantRoleEmployee_whenTheTokenCarriesIt() throws Exception {
-        String token = jwtService.generateToken(user("staff@example.com", Role.EMPLOYEE));
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"EMPLOYEE", "MANAGER", "HR_ADMIN"})
+    void shouldGrantTheHrRole_whenTheTokenCarriesIt(Role role) throws Exception {
+        String token = jwtService.generateToken(user("staff@example.com", role));
 
         filter.doFilter(requestWithHeader("Bearer " + token), new MockHttpServletResponse(), new MockFilterChain());
 
         assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
-                .containsExactly("ROLE_EMPLOYEE");
+                .containsExactly("ROLE_" + role.name());
     }
 
     @Test
