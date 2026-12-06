@@ -34,6 +34,7 @@ jobs:
           - { name: order-service, path: services/order-service }
           - { name: payment-service, path: services/payment-service }
           - { name: notification-service, path: services/notification-service }
+          - { name: hr-service, path: services/hr-service }
           - { name: api-gateway, path: services/api-gateway }
     steps:
       - uses: actions/checkout@v5
@@ -247,6 +248,7 @@ jobs:
           - { name: order-service, path: services/order-service }
           - { name: payment-service, path: services/payment-service }
           - { name: notification-service, path: services/notification-service }
+          - { name: hr-service, path: services/hr-service }
           - { name: api-gateway, path: services/api-gateway }
           - { name: frontend, path: frontend }
     steps:
@@ -413,6 +415,7 @@ jobs:
           ORDER_DB_PASSWORD: placeholder
           PAYMENT_DB_PASSWORD: placeholder
           NOTIFICATION_DB_PASSWORD: placeholder
+          HR_DB_PASSWORD: placeholder
           RABBITMQ_PASSWORD: placeholder
           METRICS_PASSWORD: placeholder
           GRAFANA_ADMIN_PASSWORD: placeholder
@@ -505,10 +508,10 @@ jobs:
           query() {   # role, database, SQL; the dev password of a role is its name
             $compose exec -T -e PGPASSWORD="$1" postgres psql -X -v ON_ERROR_STOP=1 -h postgres -U "$1" -d "$2" -c "$3" 2>&1
           }
-          for service in auth product order payment notification; do
+          for service in auth product order payment notification hr; do
             role=${service}_service
             query "$role" "${service}_db" "CREATE TABLE ci_check (id int); DROP TABLE ci_check"
-            for database in auth_db product_db order_db payment_db notification_db ecommerce postgres; do
+            for database in auth_db product_db order_db payment_db notification_db hr_db ecommerce postgres; do
               if [ "$database" = "${service}_db" ]; then
                 continue
               fi

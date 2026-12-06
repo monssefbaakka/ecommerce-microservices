@@ -27,7 +27,7 @@ scrape_configs:
       # Only the services that publish their metrics: the gateway is registered too, but it faces the
       # internet and exposes no scrape endpoint
       - source_labels: [__meta_eureka_app_name]
-        regex: AUTH-SERVICE|PRODUCT-SERVICE|ORDER-SERVICE|PAYMENT-SERVICE|NOTIFICATION-SERVICE
+        regex: AUTH-SERVICE|PRODUCT-SERVICE|ORDER-SERVICE|PAYMENT-SERVICE|NOTIFICATION-SERVICE|HR-SERVICE
         action: keep
       # "order-service:8083" rather than the Eureka instance id: the same name as in the logs and in Zipkin
       - source_labels: [__meta_eureka_app_instance_hostname, __meta_eureka_app_instance_port]

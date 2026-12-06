@@ -34,7 +34,7 @@ class FlywayMigrationIT extends IntegrationTest {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3");
+                .containsExactly("1", "2", "3", "4");
         assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -47,7 +47,7 @@ class FlywayMigrationIT extends IntegrationTest {
 
         MigrationInfo[] applied = legacy.info().applied();
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3");
+                .containsExactly("1", "2", "3", "4");
         assertThat(applied[0].getType().isBaseline()).isTrue();
         assertThat(Arrays.stream(applied).skip(1)).extracting(MigrationInfo::getState)
                 .containsOnly(MigrationState.SUCCESS);
@@ -63,15 +63,18 @@ class FlywayMigrationIT extends IntegrationTest {
     }
 
     @Test
-    void acceptsTheEmployeeRoleAndStillRefusesAnUnknownOne() {
-        jdbcTemplate.update("INSERT INTO users (created_at, email, password, role) VALUES (now(), ?, 'x', 'EMPLOYEE')",
-                "employee@example.com");
+    void acceptsTheHrRolesAndStillRefusesAnUnknownOne() {
+        for (String role : List.of("EMPLOYEE", "MANAGER", "HR_ADMIN")) {
+            jdbcTemplate.update("INSERT INTO users (created_at, email, password, role) VALUES (now(), ?, 'x', ?)",
+                    role.toLowerCase() + "@example.com", role);
+        }
 
-        assertThat(jdbcTemplate.queryForObject("SELECT role FROM users WHERE email = ?", String.class,
-                "employee@example.com")).isEqualTo("EMPLOYEE");
+        assertThat(jdbcTemplate.queryForList(
+                "SELECT role FROM users WHERE role IN ('EMPLOYEE', 'MANAGER', 'HR_ADMIN') ORDER BY id",
+                String.class)).containsExactly("EMPLOYEE", "MANAGER", "HR_ADMIN");
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "INSERT INTO users (created_at, email, password, role) VALUES (now(), ?, 'x', 'MANAGER')",
-                "manager@example.com"))
+                "INSERT INTO users (created_at, email, password, role) VALUES (now(), ?, 'x', 'DIRECTOR')",
+                "director@example.com"))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

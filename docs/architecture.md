@@ -29,10 +29,11 @@ flowchart LR
             product["product-service :8082"]
             order["order-service :8083"]
             payment["payment-service :8084"]
+            hr["hr-service :8086"]
         end
 
         subgraph database["network: database"]
-            postgres[("PostgreSQL 16<br/>auth_db, product_db, order_db,<br/>payment_db, ecommerce")]
+            postgres[("PostgreSQL 16<br/>auth_db, product_db, order_db,<br/>payment_db, notification_db, hr_db")]
         end
     end
 
@@ -96,6 +97,7 @@ CI fails if any port other than Caddy's is published on every interface.
 | `product_db` | product-service | `categories`, `products` |
 | `order_db` | order-service | `carts`, `cart_items`, `orders`, `order_items` |
 | `payment_db` | payment-service | `payments` |
+| `hr_db` | hr-service | none yet: the HR tables come with the HR features |
 
 No service reads another one's tables and there is no foreign key between databases. A row keeps the
 `productId`, `orderId` or user email it refers to, and the owner is asked over HTTP when the current value
@@ -206,7 +208,7 @@ Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observabi
 | Identity | auth-service hashes passwords with BCrypt and signs a JWT (RS256, `sub` = email, `role`, 1 h) with a private key no other service has |
 | Brute force | The gateway lets each client IP address send 10 `login` / `register` requests in a row, then one every 6 s; past it, **429** without calling auth-service |
 | Authorization | Each service checks the signature, expiry and role of the token itself with the public key, which cannot sign, without a database call: the gateway forwards the `Authorization` header and checks nothing |
-| Roles | `USER` for every account created by `/register`; `ADMIN` only for the account created at start-up from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; `EMPLOYEE`, for the HR module to come, only set in the database; `SERVICE` only for tokens a service signs for its own calls |
+| Roles | `USER` for every account created by `/register`; `ADMIN` only for the account created at start-up from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; `EMPLOYEE`, `MANAGER` and `HR_ADMIN`, for the HR module, only set in the database; `SERVICE` only for tokens a service signs for its own calls |
 | Internal endpoints | `/internal/**` is not routed by the gateway and only accepts a `SERVICE` token, signed with a key of its own (`SERVICE_TOKEN_SECRET`) that cannot make a user token |
 | Ownership | The email of the token picks the cart, orders and payments: another user's order answers **404**, like a missing one |
 | Databases | A service logs in with its own PostgreSQL role, neither superuser nor allowed to connect to another database, and only gets its own password: Compose passes each container the variables it names, not the whole `infra/.env` |
@@ -218,7 +220,7 @@ Two kinds of tokens, each with its own key ([ADR 0008](adr/0008-rs256-user-token
 
 | Token | Signed by, with | Checked by, with | Role |
 |---|---|---|---|
-| User | auth-service, `JWT_PRIVATE_KEY` (RS256) | every service, `JWT_PUBLIC_KEY` | `USER`, `ADMIN` or `EMPLOYEE`, never `SERVICE` |
+| User | auth-service, `JWT_PRIVATE_KEY` (RS256) | every service, `JWT_PUBLIC_KEY` | `USER`, `ADMIN`, `EMPLOYEE`, `MANAGER` or `HR_ADMIN`, never `SERVICE` |
 | Service, for `/internal/**` | order-service and payment-service, `SERVICE_TOKEN_SECRET` (HS256) | product-service and order-service, the same key | `SERVICE` only |
 
 A leaked environment of product-service, order-service or payment-service gives no account: their public key

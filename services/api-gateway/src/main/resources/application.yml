@@ -44,11 +44,10 @@ spring:
               uri: lb://payment-service
               predicates:
                 - Path=/api/payments/**
-            # HR module, not built yet: uncomment once hr-service registers in Eureka
-            # - id: hr-service
-            #   uri: lb://hr-service
-            #   predicates:
-            #     - Path=/api/hr/**
+            - id: hr-service
+              uri: lb://hr-service
+              predicates:
+                - Path=/api/hr/**
             # Any other path gets a 404 from the gateway itself, in the common error format
 
 server:

@@ -89,6 +89,8 @@ AUTH_DB_PASSWORD=$(openssl rand -hex 24)
 PRODUCT_DB_PASSWORD=$(openssl rand -hex 24)
 ORDER_DB_PASSWORD=$(openssl rand -hex 24)
 PAYMENT_DB_PASSWORD=$(openssl rand -hex 24)
+NOTIFICATION_DB_PASSWORD=$(openssl rand -hex 24)
+HR_DB_PASSWORD=$(openssl rand -hex 24)
 METRICS_PASSWORD=$(openssl rand -hex 24)
 GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)
 DOMAIN=shop.example.com
@@ -105,7 +107,7 @@ cat .env   # note the ADMIN_PASSWORD and the GRAFANA_ADMIN_PASSWORD
 | `JWT_PRIVATE_KEY` | Required. RSA private key auth-service signs the user tokens with (RS256). No other container gets it |
 | `JWT_PUBLIC_KEY` | Required. Its public half: product-service, order-service and payment-service check the tokens with it |
 | `SERVICE_TOKEN_SECRET` | Required. Key of the `SERVICE` tokens the services send each other on `/internal/**` (HS256) |
-| `AUTH_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `ORDER_DB_PASSWORD`, `PAYMENT_DB_PASSWORD` | Required. Password of the PostgreSQL role of each service. To change one: the new value here, then deploy again (`deploy.sh` sets it in PostgreSQL) |
+| `AUTH_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `ORDER_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`, `HR_DB_PASSWORD` | Required. Password of the PostgreSQL role of each service. To change one: the new value here, then deploy again (`deploy.sh` sets it in PostgreSQL) |
 | `POSTGRES_PASSWORD` | Required. Password of the superuser, used by no service. Read by PostgreSQL when its volume is created, the first time only: to change it later, `ALTER USER ecommerce PASSWORD '...'` in `psql`, then the new value here |
 | `METRICS_PASSWORD` | Required. Password of the account Prometheus reads `/actuator/prometheus` with, in every application and in Prometheus |
 | `GRAFANA_ADMIN_PASSWORD` | Required. Password of the `admin` account of Grafana. Grafana keeps no state: a new value applies at the next restart of its container |
@@ -228,6 +230,10 @@ touched. Add them, then run the Deploy workflow again by hand. The deploy then s
 merge**: `AUTH_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `ORDER_DB_PASSWORD` and `PAYMENT_DB_PASSWORD` (`openssl rand -hex 24`
 for each). Without them `docker compose` stops before pulling anything. `deploy.sh` then creates the roles and gives
 them the existing tables: no data is touched.
+
+**The first deploy with hr-service** needs `HR_DB_PASSWORD` in `infra/.env`, **before the merge**
+(`openssl rand -hex 24`). Without it `docker compose` stops before pulling anything. `deploy.sh` then creates the
+`hr_service` role and the empty `hr_db`, which Flyway fills at the start of hr-service.
 
 While a container is recreated, its service is unavailable for a few seconds: the gateway answers **503**
 for it, and Caddy holds the requests for up to 30 s while the gateway or the frontend itself restarts (no **502**).

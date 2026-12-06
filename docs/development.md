@@ -23,6 +23,7 @@ docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
 | `ecommerce-product-service` | `http://localhost:8082` | Categories and products |
 | `ecommerce-order-service` | `http://localhost:8083` | Cart and orders |
 | `ecommerce-payment-service` | `http://localhost:8084` | Payments |
+| `ecommerce-hr-service` | `http://localhost:8086` | HR module (in progress) |
 | `ecommerce-discovery-server` | `http://localhost:8761` | Eureka dashboard |
 | `ecommerce-postgres` | `localhost:5432` | PostgreSQL |
 | `ecommerce-grafana` | `http://localhost:3001` | Dashboards (`admin` / `admin` in dev), see [observability.md](observability.md) |
