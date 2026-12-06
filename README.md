@@ -23,6 +23,7 @@ flowchart LR
     gateway --> product["product-service"]
     gateway --> order["order-service"]
     gateway --> payment["payment-service"]
+    gateway --> hr["hr-service"]
     order -- "Feign + circuit breaker<br/>reserve stock" --> product
     payment -- "Feign + circuit breaker<br/>read the order" --> order
     gateway -. "finds the services" .-> eureka["Eureka"]
@@ -35,6 +36,7 @@ flowchart LR
     order --> orderdb[(order_db)]
     payment --> paymentdb[(payment_db)]
     notification --> notificationdb[(notification_db)]
+    hr --> hrdb[(hr_db)]
 ```
 
 ## Services
@@ -43,11 +45,12 @@ flowchart LR
 |---|---|---|---|
 | [discovery-server](services/discovery-server) | Eureka registry: each service registers, the gateway and Prometheus find them there | 8761 | none |
 | [api-gateway](services/api-gateway) | Spring Cloud Gateway: routes `/api/**` to the services, timeouts, one trace per request | 8090 | none |
-| [auth-service](services/auth-service) | Registration, login, RS256 JWT, roles `USER`, `ADMIN` and `EMPLOYEE` | 8081 | `auth_db` |
+| [auth-service](services/auth-service) | Registration, login, RS256 JWT, roles `USER`, `ADMIN`, `EMPLOYEE`, `MANAGER` and `HR_ADMIN` | 8081 | `auth_db` |
 | [product-service](services/product-service) | Categories and products, stock reservations for the orders | 8082 | `product_db` |
 | [order-service](services/order-service) | Cart, orders, expiry of unpaid orders | 8083 | `order_db` |
 | [payment-service](services/payment-service) | Simulated card payments, refunds | 8084 | `payment_db` |
 | [notification-service](services/notification-service) | Emails on the order and payment events (Mailpit locally) | 8085 | `notification_db` |
+| [hr-service](services/hr-service) | HR module, in progress: registers in Eureka, checks the JWT, owns `hr_db`. No HR endpoint yet | 8086 | `hr_db` |
 
 Each service is its own Maven project with its own Dockerfile and `/actuator/health`; a service with a database
 owns its Flyway migrations, and no service reads another one's database. auth, product, order and payment
@@ -170,7 +173,7 @@ Each phase is tracked as GitHub issues and delivered through its own branch and 
 | 7 | GitHub Actions: build and test every service, images published to GitHub Container Registry | Done |
 | 8 | Deployment on a server behind Caddy and HTTPS, React shop, Flyway, Zipkin, Prometheus and Grafana | Done |
 | 9 | Events through a transactional outbox to RabbitMQ, notification-service, one PostgreSQL role per service, RS256 user tokens ([ADR 0008](docs/adr/0008-rs256-user-tokens-and-a-separate-service-key.md)) | Done |
-| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | Next: the `EMPLOYEE` role exists; the route and the database are prepared, commented out |
+| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | In progress: `hr-service` skeleton, `hr_db`, the `/api/hr/**` route and the roles `EMPLOYEE`, `MANAGER`, `HR_ADMIN` |
 
 The code of phases 1 to 4 was split into the services in phase 5
 ([ADR 0007](docs/adr/0007-retire-the-first-application.md)).
