@@ -1,7 +1,7 @@
 # Database schema
 
 One PostgreSQL server, one database per service, each owned by the role of its service (`auth_service`,
-`product_service`, `order_service`, `payment_service`). A role can only connect to its own database: no service can
+`product_service`, `order_service`, `payment_service`, `notification_service`, `hr_service`). A role can only connect to its own database: no service can
 read another one's tables. The superuser (`ecommerce`) is used by no service. There is no foreign key between two databases: a row keeps the `user_email`, `product_id` or `order_id` it refers to, and the owner
 is asked over HTTP when the current value matters (price, stock, order status).
 
@@ -11,7 +11,7 @@ erDiagram
         bigint id PK
         varchar email UK
         varchar password "BCrypt hash"
-        varchar role "USER, ADMIN or EMPLOYEE"
+        varchar role "USER, ADMIN, EMPLOYEE, MANAGER or HR_ADMIN"
         timestamp created_at
     }
 ```
@@ -100,7 +100,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 
 | Service | Database | Scripts |
 |---|---|---|
-| auth-service | `auth_db` | `V1` users, `V2` index on `upper(email)`, `V3` `EMPLOYEE` allowed in `users.role` |
+| auth-service | `auth_db` | `V1` users, `V2` index on `upper(email)`, `V3` `EMPLOYEE` allowed in `users.role`, `V4` `MANAGER` and `HR_ADMIN` allowed too |
 | product-service | `product_db` | `V1` categories, `V2` products, `V3` index on `products.category_id` |
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |
