@@ -13,8 +13,6 @@ import com.monssef.orderservice.order.dto.OrderDTO;
 import com.monssef.orderservice.order.dto.OrderSummaryDTO;
 import com.monssef.orderservice.support.TestTokens;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -42,10 +40,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest({CartController.class, OrderController.class, InternalOrderController.class})
 @Import({SecurityConfig.class, JwtService.class}) // real JwtService, not a mock
-@TestPropertySource(properties = "jwt.secret=" + TestTokens.SECRET)
+@TestPropertySource(properties = {"jwt.public-key=" + TestTokens.PUBLIC_KEY,
+        "jwt.service-secret=" + TestTokens.SERVICE_SECRET})
 class SecurityConfigTest {
 
-    private static final String OTHER_SECRET = "b3RoZXItc2VjcmV0LW90aGVyLXNlY3JldC1vdGhlci0x";
 
     @Autowired
     private MockMvc mockMvc;
@@ -117,7 +115,7 @@ class SecurityConfigTest {
 
     @Test
     void getCart_shouldReturn401_whenTokenIsExpired() throws Exception {
-        String token = TestTokens.create(TestTokens.SECRET, "john@example.com", "USER", Duration.ofSeconds(-1));
+        String token = TestTokens.create("john@example.com", "USER", Duration.ofSeconds(-1));
 
         assertUnauthorized(getCart("Bearer " + token));
     }
@@ -125,7 +123,7 @@ class SecurityConfigTest {
     @Test
     void getCart_shouldReturn401_whenTokenIsSignedWithAnotherKey() throws Exception {
         // Forged token to read the cart of someone else: right format, wrong signature
-        String token = TestTokens.create(OTHER_SECRET, "john@example.com", "USER", Duration.ofHours(1));
+        String token = TestTokens.withAnotherRsaKey("john@example.com", "USER");
 
         assertUnauthorized(getCart("Bearer " + token));
     }
@@ -136,7 +134,7 @@ class SecurityConfigTest {
         String token = Jwts.builder()
                 .subject("john@example.com")
                 .expiration(Date.from(Instant.now().plus(Duration.ofHours(1))))
-                .signWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(TestTokens.SECRET)))
+                .signWith(TestTokens.privateKey(), Jwts.SIG.RS256)
                 .compact();
 
         assertUnauthorized(getCart("Bearer " + token));
@@ -184,6 +182,30 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(orderService);
+    }
+
+    // auth-service never signs the role SERVICE: a user token that says so leaves the request anonymous
+    @Test
+    void internalOrder_shouldReturn401_whenAUserTokenClaimsTheServiceRole() throws Exception {
+        String token = Jwts.builder()
+                .subject("payment-service")
+                .claim("role", "SERVICE")
+                .expiration(Date.from(Instant.now().plus(Duration.ofMinutes(5))))
+                .signWith(TestTokens.privateKey(), Jwts.SIG.RS256)
+                .compact();
+
+        mockMvc.perform(get("/internal/orders/7").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(orderService);
+    }
+
+    // The key of the SERVICE tokens must not read the cart of a user either
+    @Test
+    void getCart_shouldReturn401_whenAUserTokenIsSignedWithTheServiceKey() throws Exception {
+        String token = TestTokens.hmac(TestTokens.SERVICE_SECRET, "john@example.com", "USER", Duration.ofHours(1));
+
+        assertUnauthorized(getCart("Bearer " + token));
     }
 
     @Test

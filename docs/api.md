@@ -17,10 +17,11 @@ The password must be 8 to 72 characters long. It is stored hashed (BCrypt) and n
 Login takes the same body and returns:
 
 ```json
-{ "token": "eyJhbGciOiJIUzI1NiJ9...", "tokenType": "Bearer", "expiresIn": 3600 }
+{ "token": "eyJhbGciOiJSUzI1NiJ9...", "tokenType": "Bearer", "expiresIn": 3600 }
 ```
 
-The token is signed with HMAC-SHA (HS256 with a 256-bit key). It holds the email (`sub`) and the role (`role`), and expires after 1 h.
+The token is signed with RS256 by auth-service, the only service with the private key. The other services check it
+with the public key, which cannot sign a token. It holds the email (`sub`) and the role (`role`), and expires after 1 h.
 An unknown email and a wrong password return the same 401, so the API does not reveal which accounts exist.
 
 Through the gateway, `register` and `login` share a limit per client IP address: 10 requests in a row, then one
@@ -36,17 +37,21 @@ calling auth-service, so a password cannot be tried in a loop. Every answer of `
 
 | Variable | Role | Default |
 |---|---|---|
-| `JWT_SECRET` | Signing key, Base64, 256 bits at least (`openssl rand -base64 32`) | none: the service stops at startup without it |
+| `JWT_PRIVATE_KEY` | auth-service: RSA private key, 2048 bits at least, PKCS#8, one line of Base64 (DER) or PEM | none: the service stops at startup without it |
+| `JWT_PUBLIC_KEY` | product-, order- and payment-service: its public half, X.509, one line of Base64 (DER) or PEM | none |
+| `SERVICE_TOKEN_SECRET` | product-, order- and payment-service: key of the `SERVICE` tokens of `/internal/**`, Base64, 256 bits at least | none |
 | `JWT_EXPIRATION` | Lifetime of the token (`30m`, `1h`, `1d`...) | `1h` |
 
-> The services have no default key. Only the local Docker Compose file sets one, public on GitHub, so that
-> `docker compose up` works as is: set your own `JWT_SECRET` anywhere else (the production Compose file requires it).
+> The services have no default key. Only the local Docker Compose file sets dev-only keys, public on GitHub, so
+> that `docker compose up` works as is: set your own anywhere else (the production Compose file requires them,
+> see [deployment](deployment.md#2-secrets-on-the-server-only) for the `openssl` commands).
 
 To authenticate, send the token in the header of each request:
 
-    Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
+    Authorization: Bearer eyJhbGciOiJSUzI1NiJ9...
 
 A filter (`JwtAuthenticationFilter`) checks the signature and the expiry date, then authenticates the request with the email and role of the token, without a database call.
+Only RS256 tokens from auth-service and the HS256 `SERVICE` tokens the services sign for each other are accepted: a token signed with the service key must have the role `SERVICE`, one signed by auth-service must not ([ADR 0008](adr/0008-rs256-user-tokens-and-a-separate-service-key.md)).
 The API is stateless: no session, no cookie. A missing, invalid or expired token leaves the request anonymous.
 
 ## Roles and access
@@ -57,12 +62,13 @@ The API is stateless: no session, no cookie. A missing, invalid or expired token
 | `GET /api/categories/**`, `GET /api/products/**` | Public |
 | `POST`, `PUT`, `DELETE` on `/api/categories/**` and `/api/products/**` | `ADMIN` |
 | Swagger UI, `/v3/api-docs` | Public |
-| `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (`USER` or `ADMIN`) |
+| `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (`USER`, `ADMIN` or `EMPLOYEE`) |
 
 Without a valid token, a protected endpoint returns **401**. With a valid token but the wrong role, it returns **403**.
 Both answers use the same JSON format as the other errors (`status`, `error`, `message`, `path`).
 
-Registering always creates a `USER` account. To get an `ADMIN` account, start the application with:
+Registering always creates a `USER` account. `EMPLOYEE` is reserved for the HR module to come: no endpoint gives
+it yet, it is set in `users.role`. To get an `ADMIN` account, start the application with:
 
 | Variable | Role |
 |---|---|

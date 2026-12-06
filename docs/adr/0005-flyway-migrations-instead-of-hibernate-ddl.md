@@ -6,9 +6,9 @@
 
 ## Context
 
-Until now Hibernate created and updated the tables of the monolith and of the four services that own a
-database (`ddl-auto: update`). That was enough while the schema only grew, but since #59 the stack runs on a
-server with real data, and `update`:
+Until now Hibernate created and updated the tables of the first application (phases 1 to 4) and of the four
+services that own a database (`ddl-auto: update`). That was enough while the schema only grew, but since #59
+the stack runs on a server with real data, and `update`:
 
 - only adds: it never drops, renames or changes the type of a column, and never fills a new `NOT NULL` column,
   so any other change has to be done by hand in `psql`, on every database, with no record of it;
@@ -25,9 +25,9 @@ The schema is written as **versioned SQL scripts run by Flyway**, one folder per
 - The first scripts recreate exactly what Hibernate generated, constraint names included, so that a database
   created by Hibernate and a new one are the same.
 - The databases created before Flyway are **baselined**: `baseline-on-migrate: true`, with `baseline-version`
-  set to the last of those first scripts (5 for the monolith, 2 for product-service and order-service, 1 for
-  auth-service and payment-service). Flyway records the existing tables as that version instead of failing on
-  a non-empty schema, then runs the scripts that come after.
+  set to the last of those first scripts (5 for the first application, 2 for product-service and order-service,
+  1 for auth-service and payment-service). Flyway records the existing tables as that version instead of failing
+  on a non-empty schema, then runs the scripts that come after.
 - The scripts that follow add the indexes the queries need (foreign keys, user emails, `upper(email)` for the
   case-insensitive registration check).
 - Flyway runs **inside each application, at startup**, before JPA. Each service is the only one to touch its
@@ -62,5 +62,5 @@ The schema is written as **versioned SQL scripts run by Flyway**, one folder per
   version), and Hibernate only validates the tables the older entities use. This holds as long as a script
   stays compatible with the previous version of the code: add columns as nullable or with a default, and drop a
   column only in a later release, once no deployed version reads it.
-- The first deploy with Flyway baselines the four service databases and the monolith's, then creates the
+- The first deploy with Flyway baselines the four service databases and the first application's, then creates the
   indexes. Nothing else changes in the tables.

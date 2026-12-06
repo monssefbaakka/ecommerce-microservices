@@ -7,6 +7,7 @@ import com.monssef.productservice.product.ProductService;
 import com.monssef.productservice.product.dto.ProductDTO;
 import com.monssef.productservice.stock.dto.ReservedItem;
 import com.monssef.productservice.support.TestTokens;
+import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -19,7 +20,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,7 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest({StockController.class, InternalProductController.class})
 @Import({SecurityConfig.class, JwtService.class}) // real JwtService, not a mock
-@TestPropertySource(properties = "jwt.secret=" + TestTokens.SECRET)
+@TestPropertySource(properties = {"jwt.public-key=" + TestTokens.PUBLIC_KEY,
+        "jwt.service-secret=" + TestTokens.SERVICE_SECRET})
 class InternalEndpointsSecurityTest {
 
     private static final UUID ID = UUID.fromString("7b0f3f3e-6b7c-4a55-9b5e-0f6f4c0f1a11");
@@ -70,6 +74,31 @@ class InternalEndpointsSecurityTest {
     void reserve_shouldReturn403_whenUserOrAdminToken() throws Exception {
         reserve(RESERVATION, token("USER")).andExpect(status().isForbidden());
         reserve(RESERVATION, token("ADMIN")).andExpect(status().isForbidden());
+
+        verifyNoInteractions(stockService);
+    }
+
+    // auth-service never signs the role SERVICE: a user token that says so is refused, the request stays anonymous
+    @Test
+    void reserve_shouldReturn401_whenAUserTokenClaimsTheServiceRole() throws Exception {
+        String token = Jwts.builder()
+                .subject("order-service")
+                .claim("role", "SERVICE")
+                .expiration(Date.from(Instant.now().plus(Duration.ofMinutes(5))))
+                .signWith(TestTokens.privateKey(), Jwts.SIG.RS256)
+                .compact();
+
+        reserve(RESERVATION, "Bearer " + token).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(stockService);
+    }
+
+    @Test
+    void reserve_shouldReturn401_whenTheServiceTokenIsSignedWithAnotherSecret() throws Exception {
+        String token = TestTokens.hmac("b3RoZXItc2VjcmV0LW90aGVyLXNlY3JldC1vdGhlci0xMjM=",
+                "order-service", "SERVICE", Duration.ofMinutes(5));
+
+        reserve(RESERVATION, "Bearer " + token).andExpect(status().isUnauthorized());
 
         verifyNoInteractions(stockService);
     }

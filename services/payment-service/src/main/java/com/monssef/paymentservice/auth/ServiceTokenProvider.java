@@ -1,8 +1,6 @@
 package com.monssef.paymentservice.auth;
 
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +11,8 @@ import java.util.Date;
 
 /**
  * Signs the token payment-service sends to the /internal endpoints of the other services:
- * same key and claims as auth-service (sub, role), with the role SERVICE that no account ever gets.
+ * HS256 with SERVICE_TOKEN_SECRET, never the key of the user tokens: same claims (sub, role), with the role
+ * SERVICE that no account ever gets, and that the other services only accept with this key.
  * Short-lived, and never given to a client.
  */
 @Component
@@ -25,9 +24,9 @@ public class ServiceTokenProvider {
     private final SecretKey key;
     private final Duration validity;
 
-    public ServiceTokenProvider(@Value("${jwt.secret}") String secret,
+    public ServiceTokenProvider(@Value("${jwt.service-secret}") String secret,
                                 @Value("${jwt.service-token-validity:5m}") Duration validity) {
-        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        this.key = JwtKeys.serviceKey(secret, "SERVICE_TOKEN_SECRET");
         this.validity = validity;
     }
 
@@ -38,7 +37,7 @@ public class ServiceTokenProvider {
                 .claim("role", SERVICE_ROLE)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(validity)))
-                .signWith(key)
+                .signWith(key, Jwts.SIG.HS256)
                 .compact();
     }
 }

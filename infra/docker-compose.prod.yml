@@ -10,7 +10,7 @@
 #     to every network interface, so on a server PostgreSQL and every service would face the internet. Docker
 #     writes its own iptables rules, a host firewall (ufw) does not stop them. Only Caddy listens on 80 / 443;
 #   - Caddy, in front of the gateway and the frontend, gets and renews the HTTPS certificate of DOMAIN;
-#   - no dev default for the secrets: JWT_SECRET, POSTGRES_PASSWORD, the password of each service's PostgreSQL role
+#   - no dev default for the secrets: JWT_PRIVATE_KEY, JWT_PUBLIC_KEY, SERVICE_TOKEN_SECRET, POSTGRES_PASSWORD, the password of each service's PostgreSQL role
 #     (AUTH_, PRODUCT_, ORDER_, PAYMENT_ and NOTIFICATION_DB_PASSWORD), RABBITMQ_PASSWORD, METRICS_PASSWORD and
 #     GRAFANA_ADMIN_PASSWORD must be set in
 #     infra/.env, or "docker compose" stops before starting anything;
@@ -18,8 +18,14 @@
 #
 # "!reset" and "!override" need Docker Compose 2.24.4 or later.
 
-x-jwt-secret: &jwt-secret
-  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in infra/.env (openssl rand -base64 32)}
+# Private key of the user tokens, for auth-service only (see docs/deployment.md to make the key pair)
+x-jwt-signing-key: &jwt-signing-key
+  JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?JWT_PRIVATE_KEY must be set in infra/.env (see docs/deployment.md)}
+
+# Its public half and the key of the SERVICE tokens, for the services that check the tokens
+x-jwt-checking-keys: &jwt-checking-keys
+  JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY must be set in infra/.env (see docs/deployment.md)}
+  SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?SERVICE_TOKEN_SECRET must be set in infra/.env (openssl rand -base64 32)}
 
 # Password of the account Prometheus reads the metrics with, in every service. Prometheus
 # gets the same value through the "metrics-password" config at the end of this file
@@ -57,27 +63,27 @@ services:
 
   auth-service:
     environment:
-      <<: [*jwt-secret, *metrics-password]
+      <<: [*jwt-signing-key, *metrics-password]
       DB_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD must be set in infra/.env}
       DEMO_DATA: ${DEMO_DATA:-false}
     ports: !reset []
 
   product-service:
     environment:
-      <<: [*jwt-secret, *metrics-password, *rabbitmq-password]
+      <<: [*jwt-checking-keys, *metrics-password, *rabbitmq-password]
       DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?PRODUCT_DB_PASSWORD must be set in infra/.env}
       DEMO_DATA: ${DEMO_DATA:-false}
     ports: !reset []
 
   order-service:
     environment:
-      <<: [*jwt-secret, *metrics-password, *rabbitmq-password]
+      <<: [*jwt-checking-keys, *metrics-password, *rabbitmq-password]
       DB_PASSWORD: ${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
 
   payment-service:
     environment:
-      <<: [*jwt-secret, *metrics-password, *rabbitmq-password]
+      <<: [*jwt-checking-keys, *metrics-password, *rabbitmq-password]
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
 

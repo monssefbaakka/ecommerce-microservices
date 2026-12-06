@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Configuration;
         title = "Auth service API",
         version = "0.0.1",
         description = "Inscription et connexion. Le token renvoyé par POST /api/auth/login "
-                + "est accepté par tous les services qui partagent la clé JWT_SECRET.",
+                + "(signé en RS256) est accepté par tous les services, qui le vérifient avec la clé publique.",
         license = @License(name = "MIT",
                 url = "https://github.com/monssefbaakka/ecommerce-microservices/blob/main/LICENSE")))
 @Configuration

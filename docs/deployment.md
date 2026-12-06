@@ -78,8 +78,12 @@ other files of `infra/` next to it and never touches it.
 ```bash
 mkdir -p ~/ecommerce/infra
 cd ~/ecommerce/infra
+# RSA key pair of the user tokens: the private key for auth-service, the public key for the other services
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.pem
 cat > .env <<EOF
-JWT_SECRET=$(openssl rand -base64 32)
+JWT_PRIVATE_KEY=$(openssl pkcs8 -topk8 -nocrypt -in jwt.pem -outform DER | base64 -w0)
+JWT_PUBLIC_KEY=$(openssl pkey -in jwt.pem -pubout -outform DER | base64 -w0)
+SERVICE_TOKEN_SECRET=$(openssl rand -base64 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 AUTH_DB_PASSWORD=$(openssl rand -hex 24)
 PRODUCT_DB_PASSWORD=$(openssl rand -hex 24)
@@ -92,12 +96,15 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=$(openssl rand -hex 12)
 EOF
 chmod 600 .env
+shred -u jwt.pem   # its content is in .env now
 cat .env   # note the ADMIN_PASSWORD and the GRAFANA_ADMIN_PASSWORD
 ```
 
 | Variable | |
 |---|---|
-| `JWT_SECRET` | Required. Signs and checks the tokens in every service |
+| `JWT_PRIVATE_KEY` | Required. RSA private key auth-service signs the user tokens with (RS256). No other container gets it |
+| `JWT_PUBLIC_KEY` | Required. Its public half: product-service, order-service and payment-service check the tokens with it |
+| `SERVICE_TOKEN_SECRET` | Required. Key of the `SERVICE` tokens the services send each other on `/internal/**` (HS256) |
 | `AUTH_DB_PASSWORD`, `PRODUCT_DB_PASSWORD`, `ORDER_DB_PASSWORD`, `PAYMENT_DB_PASSWORD` | Required. Password of the PostgreSQL role of each service. To change one: the new value here, then deploy again (`deploy.sh` sets it in PostgreSQL) |
 | `POSTGRES_PASSWORD` | Required. Password of the superuser, used by no service. Read by PostgreSQL when its volume is created, the first time only: to change it later, `ALTER USER ecommerce PASSWORD '...'` in `psql`, then the new value here |
 | `METRICS_PASSWORD` | Required. Password of the account Prometheus reads `/actuator/prometheus` with, in every application and in Prometheus |
@@ -107,6 +114,12 @@ cat .env   # note the ADMIN_PASSWORD and the GRAFANA_ADMIN_PASSWORD
 | `DEMO_DATA` | Optional, `false` on a server. `true` fills an empty catalog and creates the test account `demo@example.com`, whose password is public: for a public demo only |
 
 The other variables of [.env.example](../infra/.env.example) work the same as locally.
+
+**A server set up with `JWT_SECRET`** (before [ADR 0008](adr/0008-rs256-user-tokens-and-a-separate-service-key.md)):
+add the three keys to `.env` before the first deploy that needs them, with the same commands, then remove
+`JWT_SECRET`. Without them, `deploy.sh` fails on `docker compose pull` ("JWT_PRIVATE_KEY must be set in
+infra/.env") and the containers already running are left as they are. The tokens issued before are refused
+afterwards: everyone logs in again once.
 
 ## 3. Deploy key and GitHub settings
 

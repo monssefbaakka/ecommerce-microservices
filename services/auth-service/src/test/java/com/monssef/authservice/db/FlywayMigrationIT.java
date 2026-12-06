@@ -7,6 +7,7 @@ import org.flywaydb.core.api.MigrationState;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 
@@ -14,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The schema comes from the Flyway scripts in db/migration, and Hibernate only validates it.
@@ -32,7 +34,7 @@ class FlywayMigrationIT extends IntegrationTest {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2");
+                .containsExactly("1", "2", "3");
         assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -45,7 +47,7 @@ class FlywayMigrationIT extends IntegrationTest {
 
         MigrationInfo[] applied = legacy.info().applied();
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2");
+                .containsExactly("1", "2", "3");
         assertThat(applied[0].getType().isBaseline()).isTrue();
         assertThat(Arrays.stream(applied).skip(1)).extracting(MigrationInfo::getState)
                 .containsOnly(MigrationState.SUCCESS);
@@ -58,6 +60,19 @@ class FlywayMigrationIT extends IntegrationTest {
         assertThat(columns(LEGACY_SCHEMA)).isEqualTo(columns("public"));
         assertThat(constraints(LEGACY_SCHEMA)).isEqualTo(constraints("public"));
         assertThat(indexes(LEGACY_SCHEMA)).isEqualTo(indexes("public"));
+    }
+
+    @Test
+    void acceptsTheEmployeeRoleAndStillRefusesAnUnknownOne() {
+        jdbcTemplate.update("INSERT INTO users (created_at, email, password, role) VALUES (now(), ?, 'x', 'EMPLOYEE')",
+                "employee@example.com");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT role FROM users WHERE email = ?", String.class,
+                "employee@example.com")).isEqualTo("EMPLOYEE");
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO users (created_at, email, password, role) VALUES (now(), ?, 'x', 'MANAGER')",
+                "manager@example.com"))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     // A fresh schema holding the tables exactly as Hibernate generated them (ddl-auto: update),

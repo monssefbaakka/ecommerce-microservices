@@ -4,30 +4,32 @@ import com.monssef.authservice.user.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.SecretKey;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 
 /**
- * Issues the tokens of the whole platform. The other services only check them:
- * they must share the same JWT_SECRET and read the same claims (sub = email, role).
+ * Issues the tokens of the whole platform, signed with RS256. Only this service holds the private key
+ * (JWT_PRIVATE_KEY): the other services check the tokens with the public key (JWT_PUBLIC_KEY), which cannot
+ * sign one. They read the same claims (sub = email, role).
  */
 @Service
 public class JwtService {
 
-    private final SecretKey key;
+    private final RSAPrivateKey privateKey;
+    private final RSAPublicKey publicKey;
     private final Duration expiration;
 
-    public JwtService(@Value("${jwt.secret}") String secret,
+    public JwtService(@Value("${jwt.private-key}") String privateKey,
                       @Value("${jwt.expiration}") Duration expiration) {
-        // Throws WeakKeyException at startup if the secret is shorter than 256 bits
-        this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+        var key = RsaKeys.privateKey(privateKey, "JWT_PRIVATE_KEY");
+        this.privateKey = key;
+        this.publicKey = RsaKeys.publicKeyOf(key);
         this.expiration = expiration;
     }
 
@@ -38,18 +40,19 @@ public class JwtService {
                 .claim("role", user.getRole().name())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(expiration)))
-                .signWith(key) // HS256/384/512 chosen from the key size
+                .signWith(privateKey, Jwts.SIG.RS256)
                 .compact();
     }
 
     /**
-     * Checks the signature and the expiration date, then returns the claims.
+     * Checks the signature and the expiration date, then returns the claims. Only an RSA signature made with the
+     * private key of this service passes: an HMAC or unsigned token is refused.
      *
      * @throws JwtException if the token is invalid, tampered or expired
      */
     public Claims parseClaims(String token) {
         return Jwts.parser()
-                .verifyWith(key)
+                .verifyWith(publicKey)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

@@ -51,13 +51,13 @@ jobs:
       # One Maven run for the whole lifecycle: compile, unit and slice tests (*Test), package the
       # executable jar, then the integration tests (*IT) on a PostgreSQL started by Testcontainers
       # (Docker is already running on the GitHub-hosted Ubuntu runners) and the coverage report
-      # A default for jwt.secret would be public on GitHub: a deploy that forgets JWT_SECRET would accept
-      # tokens anyone can sign. Without one, the service stops at startup instead
-      - name: Check that the JWT key has no default
+      # A default for a key of the tokens would be public on GitHub: a deploy that forgets the variable would
+      # accept tokens anyone can sign. Without one, the service stops at startup instead
+      - name: Check that the JWT keys have no default
         working-directory: ${{ matrix.path }}
         run: |
-          if grep -rnE '\$\{JWT_SECRET:' src/main/resources; then
-            echo "::error::jwt.secret must be \${JWT_SECRET} with no default (Docker Compose sets a dev-only key)"
+          if grep -rnE '\$\{(JWT_PRIVATE_KEY|JWT_PUBLIC_KEY|SERVICE_TOKEN_SECRET|JWT_SECRET):' src/main/resources; then
+            echo "::error::JWT_PRIVATE_KEY, JWT_PUBLIC_KEY and SERVICE_TOKEN_SECRET must have no default (Docker Compose sets dev-only keys)"
             exit 1
           fi
           echo "No default JWT key"
@@ -404,7 +404,9 @@ jobs:
       # except Caddy's: a port published on every interface by any other service fails the job
       - name: Validate the production override
         env:
-          JWT_SECRET: placeholder
+          JWT_PRIVATE_KEY: placeholder
+          JWT_PUBLIC_KEY: placeholder
+          SERVICE_TOKEN_SECRET: placeholder
           POSTGRES_PASSWORD: placeholder
           AUTH_DB_PASSWORD: placeholder
           PRODUCT_DB_PASSWORD: placeholder

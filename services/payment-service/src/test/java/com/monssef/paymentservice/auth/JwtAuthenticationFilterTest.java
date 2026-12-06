@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // Plain unit test: no Spring context, real JwtService with a test key and tokens signed like auth-service
 class JwtAuthenticationFilterTest {
 
-    private final JwtService jwtService = new JwtService(TestTokens.SECRET);
+    private final JwtService jwtService = new JwtService(TestTokens.PUBLIC_KEY, TestTokens.SERVICE_SECRET);
     private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService);
 
     @AfterEach
@@ -74,7 +74,7 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void shouldStayAnonymous_whenTokenIsExpired() throws Exception {
-        String token = TestTokens.create(TestTokens.SECRET, "john@example.com", "USER", Duration.ofSeconds(-1));
+        String token = TestTokens.create("john@example.com", "USER", Duration.ofSeconds(-1));
         MockFilterChain chain = new MockFilterChain();
 
         filter.doFilter(requestWithHeader("Bearer " + token), new MockHttpServletResponse(), chain);

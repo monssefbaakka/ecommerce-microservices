@@ -2,9 +2,6 @@ package com.monssef.orderservice.auth;
 
 import com.monssef.orderservice.support.TestTokens;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -13,10 +10,10 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-// Plain unit test: the token is read back with the same shared key, like product-service does
+// Plain unit test: the token is read back by a JwtService, like product-service does with the same keys
 class ServiceTokenProviderTest {
 
-    private final ServiceTokenProvider provider = new ServiceTokenProvider(TestTokens.SECRET, Duration.ofMinutes(5));
+    private final ServiceTokenProvider provider = new ServiceTokenProvider(TestTokens.SERVICE_SECRET, Duration.ofMinutes(5));
 
     @Test
     void token_shouldCarryServiceRoleAndOrderServiceSubject() {
@@ -35,10 +32,6 @@ class ServiceTokenProviderTest {
     }
 
     private Claims parse(String token) {
-        return Jwts.parser()
-                .verifyWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(TestTokens.SECRET)))
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+        return new JwtService(TestTokens.PUBLIC_KEY, TestTokens.SERVICE_SECRET).parseClaims(token);
     }
 }
