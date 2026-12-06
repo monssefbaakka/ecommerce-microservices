@@ -51,12 +51,13 @@ The API is stateless: no session, no cookie. A missing, invalid or expired token
 | `GET /api/categories/**`, `GET /api/products/**` | Public |
 | `POST`, `PUT`, `DELETE` on `/api/categories/**` and `/api/products/**` | `ADMIN` |
 | Swagger UI, `/v3/api-docs` | Public |
-| `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (`USER` or `ADMIN`) |
+| `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (`USER`, `ADMIN` or `EMPLOYEE`) |
 
 Without a valid token, a protected endpoint returns **401**. With a valid token but the wrong role, it returns **403**.
 Both answers use the same JSON format as the other errors (`status`, `error`, `message`, `path`).
 
-Registering always creates a `USER` account. To get an `ADMIN` account, start the application with:
+Registering always creates a `USER` account. `EMPLOYEE` is reserved for the HR module to come: no endpoint gives
+it yet, it is set in `users.role`. To get an `ADMIN` account, start the application with:
 
 | Variable | Role |
 |---|---|
