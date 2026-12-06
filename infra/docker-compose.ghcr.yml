@@ -39,6 +39,10 @@ services:
     <<: *ghcr-image
     image: ${IMAGE_REGISTRY:-ghcr.io/monssefbaakka}/ecommerce-notification-service:${IMAGE_TAG:-latest}
 
+  hr-service:
+    <<: *ghcr-image
+    image: ${IMAGE_REGISTRY:-ghcr.io/monssefbaakka}/ecommerce-hr-service:${IMAGE_TAG:-latest}
+
   api-gateway:
     <<: *ghcr-image
     image: ${IMAGE_REGISTRY:-ghcr.io/monssefbaakka}/ecommerce-api-gateway:${IMAGE_TAG:-latest}

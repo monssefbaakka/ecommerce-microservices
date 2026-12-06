@@ -6,12 +6,12 @@
 # (run from infra/ by deploy.sh, which also picks the image version)
 #
 # What changes compared to the local stack:
-#   - no port of the stack is published any more: the main file opens 3000, 5432, 5672, 8081 to 8085, 8761 and 8090
+#   - no port of the stack is published any more: the main file opens 3000, 5432, 5672, 8081 to 8086, 8761 and 8090
 #     to every network interface, so on a server PostgreSQL and every service would face the internet. Docker
 #     writes its own iptables rules, a host firewall (ufw) does not stop them. Only Caddy listens on 80 / 443;
 #   - Caddy, in front of the gateway and the frontend, gets and renews the HTTPS certificate of DOMAIN;
 #   - no dev default for the secrets: JWT_PRIVATE_KEY, JWT_PUBLIC_KEY, SERVICE_TOKEN_SECRET, POSTGRES_PASSWORD, the password of each service's PostgreSQL role
-#     (AUTH_, PRODUCT_, ORDER_, PAYMENT_ and NOTIFICATION_DB_PASSWORD), RABBITMQ_PASSWORD, METRICS_PASSWORD and
+#     (AUTH_, PRODUCT_, ORDER_, PAYMENT_, NOTIFICATION_ and HR_DB_PASSWORD), RABBITMQ_PASSWORD, METRICS_PASSWORD and
 #     GRAFANA_ADMIN_PASSWORD must be set in
 #     infra/.env, or "docker compose" stops before starting anything;
 #   - PostgreSQL restarts with the server, and its logs rotate like the others.
@@ -47,6 +47,7 @@ services:
       ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?ORDER_DB_PASSWORD must be set in infra/.env}
       PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD must be set in infra/.env}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD must be set in infra/.env}
+      HR_DB_PASSWORD: ${HR_DB_PASSWORD:?HR_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
     restart: unless-stopped
     logging:
@@ -94,6 +95,12 @@ services:
       DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD must be set in infra/.env}
       EMAIL_ENABLED: ${EMAIL_ENABLED:-false}   # nothing is sent until SMTP_HOST and the rest are set in infra/.env
       SMTP_HOST: ${SMTP_HOST:-localhost}
+    ports: !reset []
+
+  hr-service:
+    environment:
+      <<: [*jwt-checking-keys, *metrics-password]
+      DB_PASSWORD: ${HR_DB_PASSWORD:?HR_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
 
   rabbitmq:
