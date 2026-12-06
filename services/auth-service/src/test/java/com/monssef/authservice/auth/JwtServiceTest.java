@@ -41,6 +41,13 @@ class JwtServiceTest {
     }
 
     @Test
+    void generateToken_shouldCarryTheEmployeeRole() {
+        String token = jwtService.generateToken(user("staff@example.com", Role.EMPLOYEE));
+
+        assertThat(jwtService.parseClaims(token).get("role", String.class)).isEqualTo("EMPLOYEE");
+    }
+
+    @Test
     void generateToken_shouldBeSignedWithRs256() {
         String token = jwtService.generateToken(user("john@example.com", Role.USER));
 

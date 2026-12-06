@@ -11,7 +11,7 @@ erDiagram
         bigint id PK
         varchar email UK
         varchar password "BCrypt hash"
-        varchar role "USER or ADMIN"
+        varchar role "USER, ADMIN or EMPLOYEE"
         timestamp created_at
     }
 ```
@@ -100,7 +100,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 
 | Service | Database | Scripts |
 |---|---|---|
-| auth-service | `auth_db` | `V1` users, `V2` index on `upper(email)` |
+| auth-service | `auth_db` | `V1` users, `V2` index on `upper(email)`, `V3` `EMPLOYEE` allowed in `users.role` |
 | product-service | `product_db` | `V1` categories, `V2` products, `V3` index on `products.category_id` |
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |

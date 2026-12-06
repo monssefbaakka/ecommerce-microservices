@@ -37,8 +37,8 @@ face the internet.
 **Metrics: Prometheus pulls `/actuator/prometheus`, finding the services through Eureka.**
 
 - Prometheus asks Eureka for the instances of auth, product, order and payment service, like the gateway does,
-  and reads the monolith at its fixed address. A second instance of a service is scraped as soon as it
-  registers.
+  and reads the first application (phases 1 to 4) at its fixed address. A second instance of a service is
+  scraped as soon as it registers.
 - The scrape endpoint is protected by HTTP Basic with a dedicated account (`METRICS_USERNAME` /
   `METRICS_PASSWORD`), in a filter chain of its own limited to that one path. Prometheus cannot log in and renew
   a JWT; the scraper account opens nothing else, and no user token opens the scrape endpoint.

@@ -13,6 +13,9 @@
 \getenv order_password ORDER_DB_PASSWORD
 \getenv payment_password PAYMENT_DB_PASSWORD
 \getenv notification_password NOTIFICATION_DB_PASSWORD
+-- HR module, not built yet. To create hr_db and its role hr_service: uncomment HR_DB_PASSWORD in
+-- docker-compose.yml, read it here into hr_password like the lines above, then add 'hr_service' and
+-- 'hr_db' next to notification_service in each list and statement of this file
 
 -- Roles
 SELECT format('CREATE ROLE %I', role)

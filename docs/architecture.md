@@ -205,7 +205,7 @@ Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observabi
 | Exposure | Only Caddy publishes a port on the server; Eureka, Zipkin, Prometheus and Grafana listen on the loopback, reached through an SSH tunnel |
 | Identity | auth-service hashes passwords with BCrypt and signs a JWT (RS256, `sub` = email, `role`, 1 h) with a private key no other service has |
 | Authorization | Each service checks the signature, expiry and role of the token itself with the public key, which cannot sign, without a database call: the gateway forwards the `Authorization` header and checks nothing |
-| Roles | `USER` for every account created by `/register`; `ADMIN` only for the account created at start-up from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; `SERVICE` only for tokens a service signs for its own calls |
+| Roles | `USER` for every account created by `/register`; `ADMIN` only for the account created at start-up from `ADMIN_EMAIL` / `ADMIN_PASSWORD`; `EMPLOYEE`, for the HR module to come, only set in the database; `SERVICE` only for tokens a service signs for its own calls |
 | Internal endpoints | `/internal/**` is not routed by the gateway and only accepts a `SERVICE` token, signed with a key of its own (`SERVICE_TOKEN_SECRET`) that cannot make a user token |
 | Ownership | The email of the token picks the cart, orders and payments: another user's order answers **404**, like a missing one |
 | Databases | A service logs in with its own PostgreSQL role, neither superuser nor allowed to connect to another database, and only gets its own password: Compose passes each container the variables it names, not the whole `infra/.env` |
@@ -217,7 +217,7 @@ Two kinds of tokens, each with its own key ([ADR 0008](adr/0008-rs256-user-token
 
 | Token | Signed by, with | Checked by, with | Role |
 |---|---|---|---|
-| User | auth-service, `JWT_PRIVATE_KEY` (RS256) | every service, `JWT_PUBLIC_KEY` | `USER` or `ADMIN`, never `SERVICE` |
+| User | auth-service, `JWT_PRIVATE_KEY` (RS256) | every service, `JWT_PUBLIC_KEY` | `USER`, `ADMIN` or `EMPLOYEE`, never `SERVICE` |
 | Service, for `/internal/**` | order-service and payment-service, `SERVICE_TOKEN_SECRET` (HS256) | product-service and order-service, the same key | `SERVICE` only |
 
 A leaked environment of product-service, order-service or payment-service gives no account: their public key
@@ -267,4 +267,4 @@ The choices that shaped this design, with the alternatives considered, are recor
 [adr/](adr/README.md): OpenFeign between services, the circuit breaker and retry rules, why only the cart has a
 fallback, why the stack runs on a single server with Docker Compose, why Flyway owns the schema instead of
 Hibernate, how the requests are traced and the metrics collected (Zipkin, Prometheus, Grafana), and why the
-monolith was retired once every route had moved to a service.
+first application was retired once every route had moved to a service.
