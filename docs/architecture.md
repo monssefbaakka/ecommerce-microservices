@@ -267,4 +267,4 @@ The choices that shaped this design, with the alternatives considered, are recor
 [adr/](adr/README.md): OpenFeign between services, the circuit breaker and retry rules, why only the cart has a
 fallback, why the stack runs on a single server with Docker Compose, why Flyway owns the schema instead of
 Hibernate, how the requests are traced and the metrics collected (Zipkin, Prometheus, Grafana), and why the
-monolith was retired once every route had moved to a service.
+first application was retired once every route had moved to a service.
