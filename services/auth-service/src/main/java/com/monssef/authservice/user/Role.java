@@ -4,6 +4,8 @@ package com.monssef.authservice.user;
 public enum Role {
     USER,
     ADMIN,
-    // Staff account, for the HR module to come. No endpoint gives it yet: it is set in the database
-    EMPLOYEE
+    // Roles of the HR module (hr-service). No endpoint gives them yet: they are set in the database
+    EMPLOYEE,
+    MANAGER,
+    HR_ADMIN
 }
