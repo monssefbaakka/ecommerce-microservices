@@ -45,6 +45,17 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void shouldGrantRoleEmployee_whenTheTokenCarriesIt() throws Exception {
+        String token = jwtService.generateToken(user("staff@example.com", Role.EMPLOYEE));
+
+        filter.doFilter(requestWithHeader("Bearer " + token), new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(GrantedAuthority::getAuthority)
+                .containsExactly("ROLE_EMPLOYEE");
+    }
+
+    @Test
     void shouldStayAnonymous_whenNoAuthorizationHeader() throws Exception {
         MockFilterChain chain = new MockFilterChain();
 
