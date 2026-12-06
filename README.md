@@ -121,7 +121,7 @@ or run the tests, see [development](docs/development.md).
 | Document | What is in it |
 |---|---|
 | [Architecture](docs/architecture.md) | Containers and networks, data ownership, an order and its payment across the services, what can fail and how, security model, pipeline from a commit to the server |
-| [Decisions (ADRs)](docs/adr/README.md) | Why OpenFeign, the circuit breaker and retry rules, the cart-only fallback, one server with Compose, Flyway, the observability stack, retiring the monolith |
+| [Decisions (ADRs)](docs/adr/README.md) | Why OpenFeign, the circuit breaker and retry rules, the cart-only fallback, one server with Compose, Flyway, the observability stack, retiring the first application, RS256 tokens |
 | [Services](docs/services.md) | Routes, calls between services, circuit breaker, retries, timeouts, fallback |
 | [API reference](docs/api.md) | Every endpoint with its codes, roles, error format, Actuator and metrics |
 | [Database](docs/database.md) | The tables of each database, Flyway migrations |
@@ -130,14 +130,22 @@ or run the tests, see [development](docs/development.md).
 | [Deployment](docs/deployment.md) | Setting up the server, the first deploy, roll back, backups |
 | [Observability](docs/observability.md) | Following a request in Zipkin, Prometheus, the Grafana dashboard |
 
-## How it was built
+## Roadmap
 
-The project grew in eight phases, each tracked as GitHub issues and delivered through its own branch and pull
-request: a monolith first (catalog, JWT security, cart and orders, tests, Docker), then split into services
-strangler-style behind the gateway, then resilience, CI/CD, deployment, the frontend, Flyway and observability.
-Once every route had moved to a service, the monolith was removed
-([ADR 0007](docs/adr/0007-retire-the-monolith.md)); its last version is kept under the git tag
-[`monolith-final`](https://github.com/monssefbaakka/ecommerce-microservices/tree/monolith-final).
+Each phase is tracked as GitHub issues and delivered through its own branch and pull request.
+
+| Phase | What it delivered | Status |
+|---|---|---|
+| 1 to 3 | Catalog (categories, products, paging, search), registration and JWT login with `USER` / `ADMIN` roles, cart and orders with stock checks | Done |
+| 4 | Unit and integration tests, Docker images, health checks | Done |
+| 5 | Eureka, API gateway, one service and one database per domain: auth, product, order, payment | Done |
+| 6 | OpenFeign between services behind a Resilience4j circuit breaker and retries, cart fallback, metrics | Done |
+| 7 | GitHub Actions: build and test every service, images published to GitHub Container Registry | Done |
+| 8 | Deployment on a server behind Caddy and HTTPS, React shop, Flyway, Zipkin, Prometheus and Grafana | Done |
+| 9 | Events through a transactional outbox to RabbitMQ, notification-service, one PostgreSQL role per service, RS256 user tokens ([ADR 0008](docs/adr/0008-rs256-user-tokens-and-a-separate-service-key.md)) | Done |
+
+The code of phases 1 to 4 was split into the services in phase 5
+([ADR 0007](docs/adr/0007-retire-the-first-application.md)).
 
 ## License
 
