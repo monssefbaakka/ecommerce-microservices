@@ -30,6 +30,7 @@ class GatewayRoutingTest {
     private static final StubService PRODUCT_SERVICE = new StubService("product");
     private static final StubService ORDER_SERVICE = new StubService("order");
     private static final StubService PAYMENT_SERVICE = new StubService("payment");
+    private static final StubService HR_SERVICE = new StubService("hr");
 
     @Autowired
     private WebTestClient client;
@@ -43,6 +44,7 @@ class GatewayRoutingTest {
         registry.add("spring.cloud.discovery.client.simple.instances.product-service[0].uri", PRODUCT_SERVICE::url);
         registry.add("spring.cloud.discovery.client.simple.instances.order-service[0].uri", ORDER_SERVICE::url);
         registry.add("spring.cloud.discovery.client.simple.instances.payment-service[0].uri", PAYMENT_SERVICE::url);
+        registry.add("spring.cloud.discovery.client.simple.instances.hr-service[0].uri", HR_SERVICE::url);
     }
 
     @AfterAll
@@ -51,6 +53,7 @@ class GatewayRoutingTest {
         PRODUCT_SERVICE.close();
         ORDER_SERVICE.close();
         PAYMENT_SERVICE.close();
+        HR_SERVICE.close();
     }
 
     @Test
@@ -156,8 +159,25 @@ class GatewayRoutingTest {
     }
 
     @Test
+    void hr_shouldGoToHrService() {
+        client.get().uri("/api/hr/employees?name=alami&page=0")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.service").isEqualTo("hr")
+                .jsonPath("$.path").isEqualTo("/api/hr/employees");
+        client.post().uri("/api/hr/departments")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"name\":\"Finance\"}")
+                .exchange()
+                .expectBody()
+                .jsonPath("$.service").isEqualTo("hr")
+                .jsonPath("$.body").isEqualTo("{\"name\":\"Finance\"}");
+    }
+
+    @Test
     void otherApiPaths_shouldNotBeRouted() {
-        // No catch-all route: every /api/** path belongs to one of the four services
+        // No catch-all route: every /api/** path belongs to one of the services
         client.get().uri("/api/something-else")
                 .exchange()
                 .expectStatus().isNotFound()
