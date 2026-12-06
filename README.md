@@ -7,9 +7,10 @@
 [![Docker images](https://img.shields.io/badge/images-ghcr.io-2496ED?logo=docker&logoColor=white)](docs/ci.md#published-images)
 [![License](https://img.shields.io/github/license/monssefbaakka/ecommerce-microservices)](LICENSE)
 
-An e-commerce backend split into Spring Boot microservices (auth, catalog, cart and orders, payments) behind an
-API gateway, with a small React shop on top. Every merge to `main` is tested and packaged as Docker images, ready
-to be deployed to a server behind HTTPS; each request can be followed across the services in Zipkin and Grafana.
+An e-commerce backend split into Spring Boot microservices (auth, catalog, cart and orders, payments,
+notifications) behind an API gateway, talking over HTTP and RabbitMQ events, with a small React shop on top.
+Every merge to `main` is tested and packaged as Docker images, ready to be deployed to a server behind HTTPS;
+each request can be followed across the services in Zipkin and Grafana.
 
 ![From the catalog to a paid order, then the trace of that payment in Zipkin](docs/images/order-to-trace.gif)
 
@@ -23,13 +24,34 @@ flowchart LR
     gateway --> order["order-service"]
     gateway --> payment["payment-service"]
     order -- "Feign + circuit breaker<br/>reserve stock" --> product
-    payment -- "Feign + circuit breaker<br/>mark order paid" --> order
+    payment -- "Feign + circuit breaker<br/>read the order" --> order
     gateway -. "finds the services" .-> eureka["Eureka"]
+    order <-.->|"events (outbox)"| rabbit{{"RabbitMQ"}}
+    payment <-.->|"events (outbox)"| rabbit
+    rabbit -. "order.cancelled" .-> product
+    rabbit -. "events" .-> notification["notification-service"]
     auth --> authdb[(auth_db)]
     product --> productdb[(product_db)]
     order --> orderdb[(order_db)]
     payment --> paymentdb[(payment_db)]
+    notification --> notificationdb[(notification_db)]
 ```
+
+## Services
+
+| Service | Role | Port | Database |
+|---|---|---|---|
+| [discovery-server](services/discovery-server) | Eureka registry: each service registers, the gateway and Prometheus find them there | 8761 | none |
+| [api-gateway](services/api-gateway) | Spring Cloud Gateway: routes `/api/**` to the services, timeouts, one trace per request | 8090 | none |
+| [auth-service](services/auth-service) | Registration, login, RS256 JWT, roles `USER`, `ADMIN` and `EMPLOYEE` | 8081 | `auth_db` |
+| [product-service](services/product-service) | Categories and products, stock reservations for the orders | 8082 | `product_db` |
+| [order-service](services/order-service) | Cart, orders, expiry of unpaid orders | 8083 | `order_db` |
+| [payment-service](services/payment-service) | Simulated card payments, refunds | 8084 | `payment_db` |
+| [notification-service](services/notification-service) | Emails on the order and payment events (Mailpit locally) | 8085 | `notification_db` |
+
+Each service is its own Maven project with its own Dockerfile and `/actuator/health`; a service with a database
+owns its Flyway migrations, and no service reads another one's database. auth, product, order and payment
+service each serve their Swagger UI on `/swagger-ui.html`.
 
 ## Highlights
 
@@ -41,6 +63,10 @@ flowchart LR
   is still shown from the last known prices, while ordering waits for fresh data
   ([ADR 0002](docs/adr/0002-circuit-breaker-and-retries-around-feign-calls.md),
   [ADR 0003](docs/adr/0003-fallback-for-the-cart-only.md)).
+- **Events with a transactional outbox.** order-service and payment-service write their events in the same
+  transaction as the change, then publish them to RabbitMQ. Each event is handled once (`processed_events`) and
+  ends in a dead letter queue after 5 failures. A payment of an order cancelled meanwhile is refunded, and jobs
+  give back stock a failed order left reserved and settle payments a crash left half done.
 - **Concurrency handled in the database.** Stock is reserved all-or-nothing under a row lock
   (`SELECT ... FOR UPDATE`): two customers cannot buy the last unit. A double click on "pay" is serialized by a
   PostgreSQL advisory lock. If an order cannot be saved after its stock was reserved, the stock is given back.
@@ -53,16 +79,14 @@ flowchart LR
 - **Tests that hit real infrastructure.** About 13 000 lines of tests for 6 000 lines of code: PostgreSQL in
   Testcontainers, WireMock fake services for the Feign clients (timeouts, dropped connections, circuit breaker
   opening and closing), concurrent orders racing for the same stock.
-- **CI/CD.** Every pull request builds and tests the six services and the frontend, then builds each Docker image
+- **CI/CD.** Every pull request builds and tests every service and the frontend, then builds each Docker image
   and checks it runs as non-root with a health check. `main` publishes the images to GitHub Container Registry. Once
   a server is configured ([deployment](docs/deployment.md)), the exact tested commit is deployed there over SSH, and
   rolled back if a container never becomes healthy; without one, that job is skipped.
 
-**Known limits.** The calls between services are synchronous and there is no saga yet: a crash between the stock
-reservation and the order save, or a lost "mark paid" call after an accepted card, is not compensated (the card
-is simulated). An unpaid order gives its stock back when it is cancelled, by its user or after 30 minutes, but an
-order cancelled while its card is being charged is charged all the same. An outbox with events would cover these
-cases; see [what can go wrong](docs/architecture.md#a-request-through-the-stack).
+**Known limits.** The card is simulated: no bank is called, and a refund is only recorded. The whole stack runs
+on a single server ([ADR 0004](docs/adr/0004-deploy-on-a-single-server-with-docker-compose.md)): no replica, no
+failover.
 
 ## Screenshots
 
@@ -85,7 +109,8 @@ Taken on the local stack, with the demo data and generated traffic.
 |---|---|
 | Language, framework | Java 21, Spring Boot 4.1 (Spring Framework 7, Hibernate 7), Spring Web MVC, Spring Data JPA, Bean Validation, MapStruct |
 | Microservices | Spring Cloud 2025.1: Eureka, Spring Cloud Gateway, LoadBalancer, OpenFeign; Resilience4j 2.4 |
-| Security | Spring Security, JWT (jjwt), BCrypt |
+| Messaging | RabbitMQ 4.1 (Spring AMQP), transactional outbox, dead letter queues |
+| Security | Spring Security, JWT (jjwt, RS256), BCrypt |
 | Database | PostgreSQL 16, one database per service, Flyway |
 | Tests | JUnit 5, Mockito, MockMvc, Testcontainers 2, WireMock, JaCoCo; Vitest for the frontend |
 | Observability | Spring Boot Actuator, Micrometer, Micrometer Tracing (Brave) and Zipkin, Prometheus, Grafana |
@@ -108,6 +133,8 @@ docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
 | http://localhost:3001 | Grafana (`admin` / `admin`), the overview dashboard and the traces |
 | http://localhost:9411 | Zipkin |
 | http://localhost:8761 | Eureka dashboard |
+| http://localhost:15672 | RabbitMQ management (`ecommerce` / `ecommerce`) |
+| http://localhost:8025 | Mailpit, the emails sent by notification-service |
 
 The catalog starts with 20 demo products. Log in with `demo@example.com` / `demo-password` to order.
 
@@ -143,6 +170,7 @@ Each phase is tracked as GitHub issues and delivered through its own branch and 
 | 7 | GitHub Actions: build and test every service, images published to GitHub Container Registry | Done |
 | 8 | Deployment on a server behind Caddy and HTTPS, React shop, Flyway, Zipkin, Prometheus and Grafana | Done |
 | 9 | Events through a transactional outbox to RabbitMQ, notification-service, one PostgreSQL role per service, RS256 user tokens ([ADR 0008](docs/adr/0008-rs256-user-tokens-and-a-separate-service-key.md)) | Done |
+| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | Next: the `EMPLOYEE` role exists; the route and the database are prepared, commented out |
 
 The code of phases 1 to 4 was split into the services in phase 5
 ([ADR 0007](docs/adr/0007-retire-the-first-application.md)).
