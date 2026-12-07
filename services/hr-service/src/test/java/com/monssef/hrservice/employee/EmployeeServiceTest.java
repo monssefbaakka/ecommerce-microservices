@@ -2,7 +2,9 @@ package com.monssef.hrservice.employee;
 
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.common.ResourceNotFoundException;
+import com.monssef.hrservice.contract.Contract;
 import com.monssef.hrservice.contract.ContractRepository;
+import com.monssef.hrservice.contract.ContractType;
 import com.monssef.hrservice.employee.dto.EmployeeDTO;
 import com.monssef.hrservice.position.PositionService;
 import org.junit.jupiter.api.Test;
@@ -247,6 +249,71 @@ class EmployeeServiceTest {
         service.update(3L, request("E-3", "STRANGER@example.com", null));
 
         verify(repository, never()).existsByEmailIgnoreCase(any());
+    }
+
+    // --- Leaving the company ---
+
+    @Test
+    void terminate_shouldEndTheContractsRunningPastTheDate() {
+        Contract past = contract(1L, "2024-01-01", "2024-06-30");
+        Contract current = contract(2L, "2024-07-01", null);
+        when(repository.findForUpdateById(3L)).thenReturn(Optional.of(stranger));
+        when(contractRepository.findByEmployeeIdOrderByStartDateDesc(3L)).thenReturn(List.of(current, past));
+
+        EmployeeDTO result = service.terminate(3L, LocalDate.of(2026, 12, 31));
+
+        assertThat(result.getStatus()).isEqualTo(EmployeeStatus.TERMINATED);
+        assertThat(result.getTerminationDate()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(current.getEndDate()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(past.getEndDate()).isEqualTo(LocalDate.of(2024, 6, 30)); // left alone
+    }
+
+    @Test
+    void terminate_shouldThrow409_whileTheyStillManageActiveEmployees() {
+        when(repository.findForUpdateById(1L)).thenReturn(Optional.of(manager));
+        when(repository.countByManagerIdAndStatus(1L, EmployeeStatus.ACTIVE)).thenReturn(2L);
+
+        assertThatThrownBy(() -> service.terminate(1L, LocalDate.of(2026, 12, 31)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Employee 1 still manages 2 active employee(s)");
+        assertThat(manager.isActive()).isTrue();
+    }
+
+    @Test
+    void terminate_shouldThrow409_whenAContractStartsAfterTheDate() {
+        when(repository.findForUpdateById(3L)).thenReturn(Optional.of(stranger));
+        when(contractRepository.findByEmployeeIdOrderByStartDateDesc(3L))
+                .thenReturn(List.of(contract(5L, "2027-01-01", null)));
+
+        assertThatThrownBy(() -> service.terminate(3L, LocalDate.of(2026, 12, 31)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Contract 5 only starts on 2027-01-01");
+        assertThat(stranger.isActive()).isTrue();
+    }
+
+    @Test
+    void terminate_shouldThrow400_beforeTheHireDate() {
+        when(repository.findForUpdateById(3L)).thenReturn(Optional.of(stranger)); // hired on 2024-01-01
+
+        assertStatus(() -> service.terminate(3L, LocalDate.of(2023, 12, 31)), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void terminate_shouldThrow409_whenAlreadyGone() {
+        stranger.terminate(LocalDate.of(2025, 1, 31));
+        when(repository.findForUpdateById(3L)).thenReturn(Optional.of(stranger));
+
+        assertStatus(() -> service.terminate(3L, LocalDate.of(2026, 12, 31)), HttpStatus.CONFLICT);
+        assertThat(stranger.getTerminationDate()).isEqualTo(LocalDate.of(2025, 1, 31));
+    }
+
+    private Contract contract(Long id, String start, String end) {
+        Contract contract = new Contract();
+        contract.setId(id);
+        contract.setType(end == null ? ContractType.PERMANENT : ContractType.FIXED_TERM);
+        contract.setStartDate(LocalDate.parse(start));
+        contract.setEndDate(end == null ? null : LocalDate.parse(end));
+        return contract;
     }
 
     private void assertStatus(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, HttpStatus status) {

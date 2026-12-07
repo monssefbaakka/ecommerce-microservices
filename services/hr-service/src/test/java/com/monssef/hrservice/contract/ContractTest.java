@@ -41,6 +41,13 @@ class ContractTest {
     }
 
     @Test
+    void runsAfter_shouldCompareTheLastDay() {
+        assertThat(contract(JAN_1, null).runsAfter(JUN_30)).isTrue();
+        assertThat(contract(JAN_1, JUN_30).runsAfter(LocalDate.of(2025, 6, 29))).isTrue();
+        assertThat(contract(JAN_1, JUN_30).runsAfter(JUN_30)).isFalse();
+    }
+
+    @Test
     void endOn_shouldSetTheEndOfAPermanentContract() {
         Contract permanent = contract(JAN_1, null);
 
