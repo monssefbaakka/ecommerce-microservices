@@ -1,0 +1,133 @@
+package com.monssef.hrservice.employee;
+
+import com.monssef.hrservice.auth.CurrentUser;
+import com.monssef.hrservice.common.ResourceNotFoundException;
+import com.monssef.hrservice.employee.dto.EmployeeDTO;
+import com.monssef.hrservice.employee.dto.EmployeeRequest;
+import com.monssef.hrservice.position.PositionService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Objects;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class EmployeeService {
+
+    private final EmployeeRepository repository;
+    private final PositionService positionService;
+    private final EmployeeMapper mapper;
+
+    /**
+     * HR_ADMIN searches every employee. A MANAGER only gets the ones they manage directly: the filter on the
+     * manager is theirs, whatever the request asks.
+     */
+    public Page<EmployeeDTO> findAll(CurrentUser viewer, Long departmentId, EmployeeStatus status, String search,
+                                     Pageable pageable) {
+        Long managerId = viewer.hrAdmin() ? null : findOwnRecord(viewer.email()).getId();
+        String text = search == null ? "" : search.trim();
+        return repository.search(departmentId, status, managerId, text, pageable).map(mapper::toDto);
+    }
+
+    /**
+     * HR_ADMIN reads any record, a MANAGER their own and those of their direct reports. Any other record is a 404,
+     * as if it did not exist: a manager cannot find out who works in the company outside their team.
+     */
+    public EmployeeDTO findById(CurrentUser viewer, Long id) {
+        Employee employee = findEntityById(id);
+        if (!viewer.hrAdmin() && !isSelfOrManagedBy(employee, findOwnRecord(viewer.email()))) {
+            throw new ResourceNotFoundException("Employee", id);
+        }
+        return mapper.toDto(employee);
+    }
+
+    // The record of the caller: the employee whose email is their account's
+    public EmployeeDTO findMe(String email) {
+        return mapper.toDto(findOwnRecord(email));
+    }
+
+    public Employee findEntityById(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", id));
+    }
+
+    public Employee findOwnRecord(String email) {
+        return repository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResourceNotFoundException("No employee record for account " + email));
+    }
+
+    @Transactional
+    public EmployeeDTO create(EmployeeRequest request) {
+        checkEmployeeNumberIsFree(request.getEmployeeNumber());
+        checkEmailIsFree(request.getEmail());
+        Employee employee = mapper.toEntity(request);
+        employee.setPosition(positionService.findEntityById(request.getPositionId()));
+        employee.setManager(resolveManager(request.getManagerId(), null));
+        return mapper.toDto(repository.save(employee));
+    }
+
+    @Transactional
+    public EmployeeDTO update(Long id, EmployeeRequest request) {
+        Employee employee = findEntityById(id);
+        if (!employee.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Employee %d has left the company".formatted(id));
+        }
+        if (!employee.getEmployeeNumber().equals(request.getEmployeeNumber())) {
+            checkEmployeeNumberIsFree(request.getEmployeeNumber());
+        }
+        if (!employee.getEmail().equalsIgnoreCase(request.getEmail())) {
+            checkEmailIsFree(request.getEmail());
+        }
+        Employee manager = resolveManager(request.getManagerId(), employee);
+        mapper.update(request, employee);
+        employee.setPosition(positionService.findEntityById(request.getPositionId()));
+        employee.setManager(manager);
+        return mapper.toDto(employee);
+    }
+
+    private boolean isSelfOrManagedBy(Employee employee, Employee viewer) {
+        return employee.getId().equals(viewer.getId())
+                || employee.getManager() != null && employee.getManager().getId().equals(viewer.getId());
+    }
+
+    /**
+     * The manager of an employee: an active employee, neither the employee themselves nor someone they manage,
+     * directly or not (that would make a loop in the organization). {@code employee} is null on a creation.
+     */
+    private Employee resolveManager(Long managerId, Employee employee) {
+        if (managerId == null) {
+            return null;
+        }
+        if (employee != null && Objects.equals(managerId, employee.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An employee cannot be their own manager");
+        }
+        Employee manager = findEntityById(managerId);
+        if (!manager.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Manager %d has left the company".formatted(managerId));
+        }
+        if (employee != null && employee.isInChainOf(manager)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Employee %d already manages employee %d, directly or not".formatted(employee.getId(), managerId));
+        }
+        return manager;
+    }
+
+    private void checkEmployeeNumberIsFree(String employeeNumber) {
+        if (repository.existsByEmployeeNumber(employeeNumber)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Employee number already used: " + employeeNumber);
+        }
+    }
+
+    private void checkEmailIsFree(String email) {
+        if (repository.existsByEmailIgnoreCase(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An employee already has the email " + email);
+        }
+    }
+}
