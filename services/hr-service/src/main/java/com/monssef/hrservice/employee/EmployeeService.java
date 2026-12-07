@@ -2,6 +2,7 @@ package com.monssef.hrservice.employee;
 
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.common.ResourceNotFoundException;
+import com.monssef.hrservice.contract.Contract;
 import com.monssef.hrservice.contract.ContractRepository;
 import com.monssef.hrservice.employee.dto.EmployeeDTO;
 import com.monssef.hrservice.employee.dto.EmployeeRequest;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 
 @Service
@@ -102,6 +105,43 @@ public class EmployeeService {
         mapper.update(request, employee);
         employee.setPosition(positionService.findEntityById(request.getPositionId()));
         employee.setManager(manager);
+        return mapper.toDto(employee);
+    }
+
+    /**
+     * The employee leaves the company at the end of the given day: their contracts running past it end on it.
+     * Refused while they still manage active employees (HR gives them another manager first), or when a contract
+     * would only start after they left. Their row stays locked, like when a contract is added.
+     */
+    @Transactional
+    public EmployeeDTO terminate(Long id, LocalDate terminationDate) {
+        Employee employee = lockById(id);
+        if (!employee.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Employee %d has already left the company".formatted(id));
+        }
+        if (terminationDate.isBefore(employee.getHireDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Employee %d cannot leave before their hire date (%s)".formatted(id, employee.getHireDate()));
+        }
+        long reports = repository.countByManagerIdAndStatus(id, EmployeeStatus.ACTIVE);
+        if (reports > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Employee %d still manages %d active employee(s): give them another manager first"
+                            .formatted(id, reports));
+        }
+        List<Contract> contracts = contractRepository.findByEmployeeIdOrderByStartDateDesc(id);
+        contracts.stream()
+                .filter(contract -> contract.getStartDate().isAfter(terminationDate))
+                .findFirst()
+                .ifPresent(contract -> {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Contract %d only starts on %s".formatted(contract.getId(), contract.getStartDate()));
+                });
+        contracts.stream()
+                .filter(contract -> contract.runsAfter(terminationDate))
+                .forEach(contract -> contract.endOn(terminationDate)); // saved by dirty checking
+        employee.terminate(terminationDate);
         return mapper.toDto(employee);
     }
 

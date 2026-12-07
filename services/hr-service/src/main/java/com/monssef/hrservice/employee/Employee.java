@@ -81,6 +81,12 @@ public class Employee {
         return status == EmployeeStatus.ACTIVE;
     }
 
+    // Leaves the company at the end of the given day
+    public void terminate(LocalDate date) {
+        status = EmployeeStatus.TERMINATED;
+        terminationDate = date;
+    }
+
     public String getFullName() {
         return firstName + " " + lastName;
     }

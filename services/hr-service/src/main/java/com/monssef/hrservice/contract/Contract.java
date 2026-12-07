@@ -66,6 +66,11 @@ public class Contract {
         return startsBeforeTheOtherEnds && endsAfterTheOtherStarts;
     }
 
+    // True if the contract still runs after the given day
+    public boolean runsAfter(LocalDate date) {
+        return endDate == null || endDate.isAfter(date);
+    }
+
     /**
      * Ends the contract on the given day (included). It can only be shortened: running it longer is a new
      * contract, whose dates are checked against the other ones.

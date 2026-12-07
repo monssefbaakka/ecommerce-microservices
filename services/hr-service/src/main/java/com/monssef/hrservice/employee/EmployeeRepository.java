@@ -33,6 +33,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    long countByManagerIdAndStatus(Long managerId, EmployeeStatus status);
+
     // SELECT ... FOR UPDATE: the contracts of one employee are checked and changed one transaction at a time
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Employee e WHERE e.id = :id")

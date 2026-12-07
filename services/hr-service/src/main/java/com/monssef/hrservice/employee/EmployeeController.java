@@ -4,6 +4,7 @@ import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.config.OpenApiConfig;
 import com.monssef.hrservice.employee.dto.EmployeeDTO;
 import com.monssef.hrservice.employee.dto.EmployeeRequest;
+import com.monssef.hrservice.employee.dto.TerminationRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -110,6 +111,25 @@ public class EmployeeController {
                 .buildAndExpand(created.getId())
                 .toUri();
         return ResponseEntity.created(location).body(created);
+    }
+
+    @PostMapping("/{id}/termination")
+    @Operation(summary = "Sortie d'un employé",
+            description = "L'employé passe TERMINATED à la date donnée, et ses contrats en cours se terminent ce "
+                    + "jour-là. Refusé tant qu'il manage des employés actifs")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Employé sorti",
+                    content = @Content(schema = @Schema(implementation = EmployeeDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Requête invalide, ou date avant l'embauche", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Employé introuvable", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Déjà sorti, manage encore des employés actifs, ou un "
+                    + "contrat commence après la date", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé au rôle HR_ADMIN", content = @Content)
+    })
+    public EmployeeDTO terminate(@PathVariable @Parameter(description = "Identifiant de l'employé") Long id,
+                                 @Valid @RequestBody TerminationRequest request) {
+        return service.terminate(id, request.getTerminationDate());
     }
 
     @PutMapping("/{id}")
