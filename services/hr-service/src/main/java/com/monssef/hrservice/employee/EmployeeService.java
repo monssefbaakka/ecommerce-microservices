@@ -57,6 +57,12 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", id));
     }
 
+    // Locked until the commit: the contracts of this employee change in one transaction at a time
+    public Employee lockById(Long id) {
+        return repository.findForUpdateById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", id));
+    }
+
     public Employee findOwnRecord(String email) {
         return repository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new ResourceNotFoundException("No employee record for account " + email));
