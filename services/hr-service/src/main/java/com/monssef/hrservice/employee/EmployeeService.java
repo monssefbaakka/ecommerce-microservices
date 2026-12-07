@@ -2,6 +2,7 @@ package com.monssef.hrservice.employee;
 
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.common.ResourceNotFoundException;
+import com.monssef.hrservice.contract.ContractRepository;
 import com.monssef.hrservice.employee.dto.EmployeeDTO;
 import com.monssef.hrservice.employee.dto.EmployeeRequest;
 import com.monssef.hrservice.position.PositionService;
@@ -22,6 +23,7 @@ public class EmployeeService {
 
     private final EmployeeRepository repository;
     private final PositionService positionService;
+    private final ContractRepository contractRepository;
     private final EmployeeMapper mapper;
 
     /**
@@ -89,6 +91,12 @@ public class EmployeeService {
         }
         if (!employee.getEmail().equalsIgnoreCase(request.getEmail())) {
             checkEmailIsFree(request.getEmail());
+        }
+        // A contract never starts before the hire date (ContractService): the date cannot move past one
+        if (request.getHireDate().isAfter(employee.getHireDate())
+                && contractRepository.existsByEmployeeIdAndStartDateBefore(id, request.getHireDate())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Employee %d has a contract starting before %s".formatted(id, request.getHireDate()));
         }
         Employee manager = resolveManager(request.getManagerId(), employee);
         mapper.update(request, employee);

@@ -2,6 +2,7 @@ package com.monssef.hrservice.employee;
 
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.common.ResourceNotFoundException;
+import com.monssef.hrservice.contract.ContractRepository;
 import com.monssef.hrservice.employee.dto.EmployeeDTO;
 import com.monssef.hrservice.position.PositionService;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,9 @@ class EmployeeServiceTest {
 
     @Mock
     private PositionService positionService;
+
+    @Mock
+    private ContractRepository contractRepository;
 
     @Spy
     private EmployeeMapper mapper = Mappers.getMapper(EmployeeMapper.class);
@@ -222,6 +226,17 @@ class EmployeeServiceTest {
         when(repository.findById(3L)).thenReturn(Optional.of(stranger));
 
         assertStatus(() -> service.update(3L, request("E-3", "stranger@example.com", null)), HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void update_shouldThrow409_whenTheHireDateMovesPastAContractStart() {
+        when(repository.findById(3L)).thenReturn(Optional.of(stranger)); // hired on 2024-01-01
+        when(contractRepository.existsByEmployeeIdAndStartDateBefore(3L, LocalDate.of(2024, 9, 1))).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(3L, request("E-3", "stranger@example.com", null)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Employee 3 has a contract starting before 2024-09-01");
+        assertThat(stranger.getHireDate()).isEqualTo(LocalDate.of(2024, 1, 1));
     }
 
     @Test
