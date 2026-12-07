@@ -19,6 +19,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -94,6 +95,16 @@ class EmployeeServiceTest {
         assertThatThrownBy(() -> service.findAll(MANAGER, null, null, null, PAGE))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("No employee record for account manager@example.com");
+    }
+
+    @Test
+    void findAll_shouldThrow400_onASortPropertyOutsideTheList() {
+        Pageable byManagerEmail = PageRequest.of(0, 20, Sort.by("manager.email"));
+
+        assertThatThrownBy(() -> service.findAll(HR_ADMIN, null, null, null, byManagerEmail))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Invalid sort property: manager.email");
+        verify(repository, never()).search(any(), any(), any(), any(), any());
     }
 
     @Test

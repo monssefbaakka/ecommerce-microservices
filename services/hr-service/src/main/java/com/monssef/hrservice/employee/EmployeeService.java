@@ -18,11 +18,17 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class EmployeeService {
+
+    // What ?sort= may name. The search is a @Query, where Spring Data appends any property as given: an unknown one
+    // would only fail in Hibernate (500), a nested one (manager.email) would sort on data the caller may not see
+    private static final Set<String> SORTABLE = Set.of(
+            "employeeNumber", "firstName", "lastName", "email", "hireDate", "status", "terminationDate", "createdAt");
 
     private final EmployeeRepository repository;
     private final PositionService positionService;
@@ -35,6 +41,11 @@ public class EmployeeService {
      */
     public Page<EmployeeDTO> findAll(CurrentUser viewer, Long departmentId, EmployeeStatus status, String search,
                                      Pageable pageable) {
+        pageable.getSort().forEach(order -> {
+            if (!SORTABLE.contains(order.getProperty())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sort property: " + order.getProperty());
+            }
+        });
         Long managerId = viewer.hrAdmin() ? null : findOwnRecord(viewer.email()).getId();
         String text = search == null ? "" : search.trim();
         return repository.search(departmentId, status, managerId, text, pageable).map(mapper::toDto);
