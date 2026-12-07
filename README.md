@@ -50,7 +50,7 @@ flowchart LR
 | [order-service](services/order-service) | Cart, orders, expiry of unpaid orders | 8083 | `order_db` |
 | [payment-service](services/payment-service) | Simulated card payments, refunds | 8084 | `payment_db` |
 | [notification-service](services/notification-service) | Emails on the order and payment events (Mailpit locally) | 8085 | `notification_db` |
-| [hr-service](services/hr-service) | HR module, in progress: registers in Eureka, checks the JWT, owns `hr_db`. No HR endpoint yet | 8086 | `hr_db` |
+| [hr-service](services/hr-service) | HR module, in progress: departments, positions, employees and their contracts, by role (`EMPLOYEE`, `MANAGER`, `HR_ADMIN`) | 8086 | `hr_db` |
 
 Each service is its own Maven project with its own Dockerfile and `/actuator/health`; a service with a database
 owns its Flyway migrations, and no service reads another one's database. auth, product, order and payment
@@ -173,7 +173,7 @@ Each phase is tracked as GitHub issues and delivered through its own branch and 
 | 7 | GitHub Actions: build and test every service, images published to GitHub Container Registry | Done |
 | 8 | Deployment on a server behind Caddy and HTTPS, React shop, Flyway, Zipkin, Prometheus and Grafana | Done |
 | 9 | Events through a transactional outbox to RabbitMQ, notification-service, one PostgreSQL role per service, RS256 user tokens ([ADR 0008](docs/adr/0008-rs256-user-tokens-and-a-separate-service-key.md)) | Done |
-| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | In progress: `hr-service` skeleton, `hr_db`, the `/api/hr/**` route and the roles `EMPLOYEE`, `MANAGER`, `HR_ADMIN` |
+| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | In progress: `hr-service` skeleton, `hr_db`, the `/api/hr/**` route and the HR roles; Core HR (departments, positions, employees, contracts) |
 
 The code of phases 1 to 4 was split into the services in phase 5
 ([ADR 0007](docs/adr/0007-retire-the-first-application.md)).
