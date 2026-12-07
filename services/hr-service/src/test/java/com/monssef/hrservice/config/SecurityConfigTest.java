@@ -4,14 +4,19 @@ import com.monssef.hrservice.auth.JwtService;
 import com.monssef.hrservice.support.TestTokens;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
@@ -94,6 +99,42 @@ class SecurityConfigTest {
         assertUnauthorized(callHr(TestTokens.create("hr@example.com", "HR_ADMIN")));
     }
 
+    // --- Who reaches which HR endpoint ---
+
+    @ParameterizedTest(name = "{0} {1} as {2} -> {3}")
+    @CsvSource({
+            // The organization and one's own record: every HR role, never a shop USER nor the platform ADMIN
+            "GET, /api/hr/departments, EMPLOYEE, 200",
+            "GET, /api/hr/departments, MANAGER, 200",
+            "GET, /api/hr/departments, HR_ADMIN, 200",
+            "GET, /api/hr/departments, USER, 403",
+            "GET, /api/hr/departments, ADMIN, 403",
+            "GET, /api/hr/positions/1, EMPLOYEE, 200",
+            "GET, /api/hr/employees/me, EMPLOYEE, 200",
+            "GET, /api/hr/employees/me/contracts, EMPLOYEE, 200",
+            "GET, /api/hr/employees/me, USER, 403",
+            // The employees: a MANAGER (their team) and HR_ADMIN
+            "GET, /api/hr/employees, EMPLOYEE, 403",
+            "GET, /api/hr/employees, MANAGER, 200",
+            "GET, /api/hr/employees/1, MANAGER, 200",
+            "GET, /api/hr/employees/1, HR_ADMIN, 200",
+            // Contracts and every write: HR_ADMIN only
+            "GET, /api/hr/employees/1/contracts, MANAGER, 403",
+            "GET, /api/hr/employees/1/contracts, HR_ADMIN, 200",
+            "POST, /api/hr/departments, MANAGER, 403",
+            "POST, /api/hr/departments, HR_ADMIN, 200",
+            "POST, /api/hr/employees/me, EMPLOYEE, 403"
+    })
+    void hrEndpoints_shouldFollowTheRoles(String method, String path, String role, int expectedStatus)
+            throws Exception {
+        String token = "Bearer " + TestTokens.create(role.toLowerCase() + "@example.com", role);
+
+        mockMvc.perform(MockMvcRequestBuilders
+                        .request(HttpMethod.valueOf(method), path)
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().is(expectedStatus));
+    }
+
     // --- /internal is for the other services only ---
 
     @Test
@@ -137,6 +178,17 @@ class SecurityConfigTest {
 
         @GetMapping("/api/hr/ping")
         String hr() {
+            return "pong";
+        }
+
+        @GetMapping({"/api/hr/departments", "/api/hr/positions/{id}", "/api/hr/employees", "/api/hr/employees/{id}",
+                "/api/hr/employees/me", "/api/hr/employees/me/contracts", "/api/hr/employees/{id}/contracts"})
+        String hrRead() {
+            return "pong";
+        }
+
+        @PostMapping({"/api/hr/departments", "/api/hr/employees/me"})
+        String hrWrite() {
             return "pong";
         }
 

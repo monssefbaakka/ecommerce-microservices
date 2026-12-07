@@ -4,6 +4,7 @@ import com.monssef.hrservice.auth.JwtAuthenticationFilter;
 import com.monssef.hrservice.auth.JwtService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -13,6 +14,9 @@ import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 public class SecurityConfig {
+
+    // The roles auth-service gives to the staff, the HR module's users
+    private static final String[] HR_ROLES = {"EMPLOYEE", "MANAGER", "HR_ADMIN"};
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService,
@@ -31,6 +35,15 @@ public class SecurityConfig {
                 // Calls from the other services, with a token they sign themselves (role SERVICE).
                 // auth-service never gives this role to an account, and the gateway only routes /api/**
                 .requestMatchers("/internal/**").hasRole("SERVICE")
+                // HR data: never for a shop account (USER) nor the platform ADMIN, only for the HR roles.
+                // Any employee reads their own record and the organization
+                .requestMatchers(HttpMethod.GET, "/api/hr/employees/me", "/api/hr/employees/me/**",
+                        "/api/hr/departments/**", "/api/hr/positions/**").hasAnyRole(HR_ROLES)
+                // A MANAGER reads the employees they manage (EmployeeService narrows the list), HR_ADMIN all of them
+                .requestMatchers(HttpMethod.GET, "/api/hr/employees", "/api/hr/employees/*")
+                        .hasAnyRole("MANAGER", "HR_ADMIN")
+                // Every other HR endpoint (writes, contracts and salaries): HR_ADMIN only
+                .requestMatchers("/api/hr/**").hasRole("HR_ADMIN")
                 // Anything not listed above needs a token: nothing is open by mistake
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex
