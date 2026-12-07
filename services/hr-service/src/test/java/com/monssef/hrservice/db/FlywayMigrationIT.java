@@ -1,0 +1,101 @@
+package com.monssef.hrservice.db;
+
+import com.monssef.hrservice.support.IntegrationTest;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationState;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The schema comes from the Flyway scripts in db/migration, and Hibernate only validates it (the context would not
+ * start otherwise). The constraints are checked straight in SQL: they hold even if the service had a bug.
+ */
+class FlywayMigrationIT extends IntegrationTest {
+
+    @Autowired
+    private Flyway flyway;
+
+    @Test
+    void migratesAnEmptyDatabaseWithEveryScript() {
+        MigrationInfo[] applied = flyway.info().applied();
+
+        assertThat(applied).extracting(info -> info.getVersion().getVersion())
+                .containsExactly("1", "2", "3", "4");
+        assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
+        assertThat(flyway.info().pending()).isEmpty();
+    }
+
+    @Test
+    void departmentNames_shouldBeUniqueWhateverTheirCase() {
+        insertDepartment("FIN", "Finance");
+
+        assertThatThrownBy(() -> insertDepartment("FIN2", "FINANCE"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void employeeEmails_shouldBeUniqueWhateverTheirCase() {
+        long position = insertPosition();
+        insertEmployee("E-1", "amina@example.com", position, "ACTIVE", null);
+
+        assertThatThrownBy(() -> insertEmployee("E-2", "AMINA@example.com", position, "ACTIVE", null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void terminationDate_shouldBeSetExactlyForATerminatedEmployee() {
+        long position = insertPosition();
+
+        assertThatThrownBy(() -> insertEmployee("E-1", "a@example.com", position, "TERMINATED", null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertEmployee("E-2", "b@example.com", position, "ACTIVE", "2025-01-01"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertEmployee("E-3", "c@example.com", position, "TERMINATED", "2023-12-31"))
+                .isInstanceOf(DataIntegrityViolationException.class); // before the hire date
+    }
+
+    @Test
+    void fixedTermContracts_shouldHaveAnEndDate() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+
+        assertThatThrownBy(() -> insertContract(employee, "FIXED_TERM", "2024-01-01", null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertContract(employee, "PERMANENT", "2024-06-01", "2024-05-31"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertContract(employee, "PERMANENT", "2024-01-01", null);
+    }
+
+    private long insertDepartment(String code, String name) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO departments (code, name, created_at) VALUES (?, ?, now()) RETURNING id",
+                Long.class, code, name);
+    }
+
+    private long insertPosition() {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO positions (title, department_id, created_at) VALUES ('Accountant', ?, now()) RETURNING id",
+                Long.class, insertDepartment("FIN", "Finance"));
+    }
+
+    private long insertEmployee(String number, String email, long position, String status, String terminationDate) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO employees (employee_number, first_name, last_name, email, hire_date, status,
+                                       termination_date, position_id, created_at, updated_at)
+                VALUES (?, 'Amina', 'Benali', ?, DATE '2024-01-01', ?, CAST(? AS DATE), ?, now(), now())
+                RETURNING id
+                """, Long.class, number, email, status, terminationDate, position);
+    }
+
+    private void insertContract(long employee, String type, String start, String end) {
+        jdbcTemplate.update("""
+                INSERT INTO contracts (employee_id, type, start_date, end_date, gross_monthly_salary, weekly_hours,
+                                       created_at)
+                VALUES (?, ?, CAST(? AS DATE), CAST(? AS DATE), 3200, 35, now())
+                """, employee, type, start, end);
+    }
+}

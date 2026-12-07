@@ -2,7 +2,7 @@
 
 Every URL below goes through the gateway (`http://localhost:8090` locally, the public domain on the server).
 Each service also serves its own Swagger UI: auth-service on `:8081`, product-service on `:8082`, order-service on
-`:8083`, payment-service on `:8084` (`/swagger-ui.html`). Ready-to-run requests: [requests.http](requests.http).
+`:8083`, payment-service on `:8084`, hr-service on `:8086` (`/swagger-ui.html`). Ready-to-run requests: [requests.http](requests.http).
 
 ## Auth
 
@@ -62,6 +62,9 @@ The API is stateless: no session, no cookie. A missing, invalid or expired token
 | `GET /api/categories/**`, `GET /api/products/**` | Public |
 | `POST`, `PUT`, `DELETE` on `/api/categories/**` and `/api/products/**` | `ADMIN` |
 | Swagger UI, `/v3/api-docs` | Public |
+| `GET /api/hr/departments/**`, `GET /api/hr/positions/**`, `GET /api/hr/employees/me/**` | `EMPLOYEE`, `MANAGER`, `HR_ADMIN` |
+| `GET /api/hr/employees`, `GET /api/hr/employees/{id}` | `MANAGER` (their direct reports), `HR_ADMIN` |
+| Every other `/api/hr/**` endpoint (writes, contracts) | `HR_ADMIN` |
 | `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (any role) |
 
 Without a valid token, a protected endpoint returns **401**. With a valid token but the wrong role, it returns **403**.
@@ -227,6 +230,63 @@ Body of `POST`: `{ "orderId": 1, "cardNumber": "4242424242424242" }` (16 digits)
 
 Only the last 4 digits of the card are kept. An order already `PAID` or `CANCELLED` returns **409**, another user's order **404**.
 Payments of the same order go one after the other (PostgreSQL lock `pg_advisory_xact_lock` on the order id): a double click on "Pay" charges only once, the second request finds the order already `PAID` (**409**). **503** if order-service does not answer: nothing is charged.
+
+## HR
+
+The HR module (hr-service). A shop account (`USER`) and the platform `ADMIN` get **403** on every `/api/hr/**` URL.
+An employee's record carries the email of their account: `/me` finds it from the token (**404** if there is none).
+
+| Method | URL | Description | Role | Codes |
+|---|---|---|---|---|
+| GET | /api/hr/departments | Every department, sorted by name | any HR role | 200 |
+| GET | /api/hr/departments/{id} | One department | any HR role | 200, 404 |
+| POST, PUT | /api/hr/departments, /{id} | Create or edit: `code` (unique, stored in upper case), `name` (unique), `description` | `HR_ADMIN` | 201/200, 400, 404, 409 |
+| DELETE | /api/hr/departments/{id} | Only without positions | `HR_ADMIN` | 204, 404, 409 |
+| GET | /api/hr/positions?departmentId= | Positions, sorted by title | any HR role | 200 |
+| GET | /api/hr/positions/{id} | One position | any HR role | 200, 404 |
+| POST, PUT | /api/hr/positions, /{id} | `title` (unique in its department), `description`, `departmentId`. Moving a position moves its employees | `HR_ADMIN` | 201/200, 400, 404, 409 |
+| DELETE | /api/hr/positions/{id} | Only if no employee holds it, even one who left | `HR_ADMIN` | 204, 404, 409 |
+| GET | /api/hr/employees | Paged search: `departmentId`, `status`, `search` (first name, last name or number), `page`, `size`, `sort` | `MANAGER`, `HR_ADMIN` | 200, 400, 404 |
+| GET | /api/hr/employees/me | The caller's own record | any HR role | 200, 404 |
+| GET | /api/hr/employees/{id} | One record | `MANAGER`, `HR_ADMIN` | 200, 404 |
+| POST, PUT | /api/hr/employees, /{id} | Create or edit a record (below) | `HR_ADMIN` | 201/200, 400, 404, 409 |
+| POST | /api/hr/employees/{id}/termination | `{ "terminationDate": "2026-12-31" }`: the employee leaves | `HR_ADMIN` | 200, 400, 404, 409 |
+| GET | /api/hr/employees/me/contracts | The caller's contracts, most recent first | any HR role | 200, 404 |
+| GET | /api/hr/employees/{id}/contracts | An employee's contracts, most recent first | `HR_ADMIN` | 200, 404 |
+| POST | /api/hr/employees/{id}/contracts | Add a contract (below) | `HR_ADMIN` | 201, 400, 404, 409 |
+| GET | /api/hr/contracts/{id} | One contract | `HR_ADMIN` | 200, 404 |
+| POST | /api/hr/contracts/{id}/end | `{ "endDate": "2025-03-31" }`: end it earlier | `HR_ADMIN` | 200, 400, 404, 409 |
+
+**Employees.** Request body:
+
+```json
+{ "employeeNumber": "E-0042", "firstName": "Amina", "lastName": "Benali", "email": "amina.benali@example.com",
+  "phone": "+212 6 12 34 56 78", "hireDate": "2024-09-01", "positionId": 3, "managerId": 7 }
+```
+
+The number and the email (whatever its case) are unique (**409**). The department is the position's. The manager must
+be an active employee (**409**), not the employee themselves (**400**), nor someone they manage, directly or not
+(**409**: no loop in the organization). A new employee is `ACTIVE`. A `MANAGER` only lists and reads their own record
+and those of their direct reports: any other one is a **404**, as if it did not exist. `sort` takes `employeeNumber`,
+`firstName`, `lastName`, `email`, `hireDate`, `status`, `terminationDate` or `createdAt` (default
+`lastName,firstName`), anything else is a **400**.
+
+An employee is never deleted: they leave. Their status becomes `TERMINATED` with the date, their contracts running past
+it end on it, and their record can no longer be edited (**409**). Refused (**409**) while they still manage active
+employees, or if a contract only starts after the date.
+
+**Contracts.** Request body:
+
+```json
+{ "type": "FIXED_TERM", "startDate": "2024-09-01", "endDate": "2025-08-31",
+  "grossMonthlySalary": 3200.00, "weeklyHours": 35 }
+```
+
+`type` is `PERMANENT` (CDI, no `endDate`), `FIXED_TERM` (CDD), `INTERNSHIP` or `APPRENTICESHIP` (all three with an
+`endDate`); **400** otherwise, or before the hire date. Two contracts of one employee never share a day (**409**,
+naming the other contract): the employee's row is locked while a contract is checked and saved, so two sent at the
+same moment cannot both pass. A contract is only shortened (`/end`, **409** if the date is later than its end);
+running it longer is a new contract. Salaries are only shown to `HR_ADMIN` and to the employee themselves.
 
 ## Errors
 

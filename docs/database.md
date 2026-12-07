@@ -93,6 +93,58 @@ An order keeps a copy of the name and price of each product at purchase time: it
 is updated or deleted later. `payments` keeps each payment attempt (accepted or declined); an accepted one sets
 `orders.status` to `PAID` through order-service.
 
+```mermaid
+erDiagram
+    DEPARTMENTS ||--o{ POSITIONS : has
+    POSITIONS ||--o{ EMPLOYEES : holds
+    EMPLOYEES |o--o{ EMPLOYEES : manages
+    EMPLOYEES ||--o{ CONTRACTS : signs
+    DEPARTMENTS {
+        bigint id PK
+        varchar code UK "upper case"
+        varchar name UK "whatever its case"
+        varchar description
+        timestamp created_at
+    }
+    POSITIONS {
+        bigint id PK
+        varchar title "unique in its department"
+        varchar description
+        bigint department_id FK
+        timestamp created_at
+    }
+    EMPLOYEES {
+        bigint id PK
+        varchar employee_number UK
+        varchar first_name
+        varchar last_name
+        varchar email UK "of their auth_db account"
+        varchar phone
+        date hire_date
+        varchar status "ACTIVE or TERMINATED"
+        date termination_date "exactly when TERMINATED"
+        bigint position_id FK
+        bigint manager_id FK "another employee"
+        timestamp created_at
+        timestamp updated_at
+    }
+    CONTRACTS {
+        bigint id PK
+        bigint employee_id FK
+        varchar type "PERMANENT, FIXED_TERM, INTERNSHIP, APPRENTICESHIP"
+        date start_date
+        date end_date "always set but for a running PERMANENT"
+        numeric gross_monthly_salary
+        numeric weekly_hours "up to 48"
+        timestamp created_at
+    }
+```
+
+`hr_db`, owned by hr-service. `employees.email` links a record to an account of `auth_db` without a foreign key: it is
+the subject of the caller's token. Nothing is deleted once an employee exists: they leave (`TERMINATED`), their
+contracts are ended. Two contracts of one employee never overlap: hr-service checks it with the employee's row locked
+(`SELECT ... FOR UPDATE`), which a `CHECK` cannot do.
+
 ## Migrations
 
 The tables are created by [Flyway](https://documentation.red-gate.com/flyway), not by Hibernate. Each service that
@@ -104,6 +156,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 | product-service | `product_db` | `V1` categories, `V2` products, `V3` index on `products.category_id` |
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |
+| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts |
 
 Flyway records each script it ran, with a checksum, in the `flyway_schema_history` table of that database, and
 never runs it again. Hibernate only checks the result (`ddl-auto: validate`): if an entity has a column that no
