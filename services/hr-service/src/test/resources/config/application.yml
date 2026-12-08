@@ -3,3 +3,7 @@
 jwt:
   public-key: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnw8la8qr/2d/EWSBoOay/J936yHyCgz42cOdZBGPGqpYnNq19rCWmpFhSuZMQFTWm6tehazlq3QxjsguNgJTLRH2EJ4+/YhaXrwOaaCNY19ywBIhygxillLdViu+JBnZfLlikHOfnqPS8S2iava/H2aHdQ/yrWHtxvc9kUQGcx7CZAZjN9na33Hd1vfdDAuSY6kLYbwvPGXTBI5744DampVyDiuNVzJBiR4kwnIzYYsQ0TIZpDV4MjDFx40i8aCPBWfBDFsInR5eOXw08Fzt2bGuXdU8BvJT3tGba/Hj3S0rqNCDntJMBKFw2Cbq5PTzlmAFswbPdx2ymVr7yoOcFwIDAQAB   # same as TestTokens.PUBLIC_KEY
   service-secret: aQBFYkD7cgBuLIf9U1fMfHUy2tb7hTgH9qgq1MVO9h8=   # same as TestTokens.SERVICE_SECRET
+
+# The publisher never fires by itself during the tests: the tests that need it call it
+outbox:
+  poll-interval: 1d

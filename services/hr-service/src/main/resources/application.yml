@@ -12,6 +12,10 @@ spring:
       # and stops the startup otherwise (a migration forgotten next to an entity change)
       ddl-auto: validate
     open-in-view: false
+  task:
+    scheduling:
+      pool:
+        size: 2                         # one per job of OutboxPublisher
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -23,6 +27,10 @@ spring:
     publisher-returns: true
     template:
       observation-enabled: true         # the trace goes along in the headers of the message
+
+outbox:
+  poll-interval: ${OUTBOX_POLL_INTERVAL:500ms}   # how long an event waits at most before it is published
+  retention: 7d                         # published events are kept this long, to look into a problem
 
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response

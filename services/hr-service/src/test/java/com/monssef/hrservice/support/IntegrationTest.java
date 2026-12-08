@@ -45,7 +45,8 @@ public abstract class IntegrationTest {
     // Each test starts from empty tables: tests never depend on the order they run in
     @BeforeEach
     void cleanDatabase() {
-        jdbcTemplate.execute("TRUNCATE contracts, employees, positions, departments RESTART IDENTITY CASCADE");
+        jdbcTemplate.execute(
+                "TRUNCATE contracts, employees, positions, departments, outbox_events RESTART IDENTITY CASCADE");
     }
 
     // Platform administrator: the only role allowed on /actuator/metrics
