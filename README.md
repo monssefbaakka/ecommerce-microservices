@@ -29,6 +29,7 @@ flowchart LR
     gateway -. "finds the services" .-> eureka["Eureka"]
     order <-.->|"events (outbox)"| rabbit{{"RabbitMQ"}}
     payment <-.->|"events (outbox)"| rabbit
+    hr -.->|"leave.approved (outbox)"| rabbit
     rabbit -. "order.cancelled" .-> product
     rabbit -. "events" .-> notification["notification-service"]
     auth --> authdb[(auth_db)]
@@ -49,8 +50,8 @@ flowchart LR
 | [product-service](services/product-service) | Categories and products, stock reservations for the orders | 8082 | `product_db` |
 | [order-service](services/order-service) | Cart, orders, expiry of unpaid orders | 8083 | `order_db` |
 | [payment-service](services/payment-service) | Simulated card payments, refunds | 8084 | `payment_db` |
-| [notification-service](services/notification-service) | Emails on the order and payment events (Mailpit locally) | 8085 | `notification_db` |
-| [hr-service](services/hr-service) | HR module, in progress: departments, positions, employees and their contracts, by role (`EMPLOYEE`, `MANAGER`, `HR_ADMIN`) | 8086 | `hr_db` |
+| [notification-service](services/notification-service) | Emails on the order, payment and approved leave events (Mailpit locally) | 8085 | `notification_db` |
+| [hr-service](services/hr-service) | HR module, in progress: departments, positions, employees and their contracts, leave requests and balances, by role (`EMPLOYEE`, `MANAGER`, `HR_ADMIN`) | 8086 | `hr_db` |
 
 Each service is its own Maven project with its own Dockerfile and `/actuator/health`; a service with a database
 owns its Flyway migrations, and no service reads another one's database. auth, product, order and payment
@@ -66,7 +67,7 @@ service each serve their Swagger UI on `/swagger-ui.html`.
   is still shown from the last known prices, while ordering waits for fresh data
   ([ADR 0002](docs/adr/0002-circuit-breaker-and-retries-around-feign-calls.md),
   [ADR 0003](docs/adr/0003-fallback-for-the-cart-only.md)).
-- **Events with a transactional outbox.** order-service and payment-service write their events in the same
+- **Events with a transactional outbox.** order-service, payment-service and hr-service write their events in the same
   transaction as the change, then publish them to RabbitMQ. Each event is handled once (`processed_events`) and
   ends in a dead letter queue after 5 failures. A payment of an order cancelled meanwhile is refunded, and jobs
   give back stock a failed order left reserved and settle payments a crash left half done.
@@ -173,7 +174,7 @@ Each phase is tracked as GitHub issues and delivered through its own branch and 
 | 7 | GitHub Actions: build and test every service, images published to GitHub Container Registry | Done |
 | 8 | Deployment on a server behind Caddy and HTTPS, React shop, Flyway, Zipkin, Prometheus and Grafana | Done |
 | 9 | Events through a transactional outbox to RabbitMQ, notification-service, one PostgreSQL role per service, RS256 user tokens ([ADR 0008](docs/adr/0008-rs256-user-tokens-and-a-separate-service-key.md)) | Done |
-| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | In progress: `hr-service` skeleton, `hr_db`, the `/api/hr/**` route and the HR roles; Core HR (departments, positions, employees, contracts) |
+| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | In progress: `hr-service` skeleton, `hr_db`, the `/api/hr/**` route and the HR roles; Core HR (departments, positions, employees, contracts); leaves (types, yearly balances, requests counted in working days with configurable Moroccan holidays, approval by the direct manager, `leave.approved`) |
 
 The code of phases 1 to 4 was split into the services in phase 5
 ([ADR 0007](docs/adr/0007-retire-the-first-application.md)).
