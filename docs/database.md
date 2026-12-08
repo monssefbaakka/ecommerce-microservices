@@ -99,6 +99,11 @@ erDiagram
     POSITIONS ||--o{ EMPLOYEES : holds
     EMPLOYEES |o--o{ EMPLOYEES : manages
     EMPLOYEES ||--o{ CONTRACTS : signs
+    EMPLOYEES ||--o{ LEAVE_REQUESTS : asks
+    EMPLOYEES ||--o{ LEAVE_BALANCES : has
+    LEAVE_TYPES ||--o{ LEAVE_REQUESTS : "is the kind of"
+    LEAVE_TYPES ||--o{ LEAVE_BALANCES : "is counted in"
+    LEAVE_REQUESTS ||--|{ LEAVE_REQUEST_DAYS : "splits per year"
     DEPARTMENTS {
         bigint id PK
         varchar code UK "upper case"
@@ -138,12 +143,62 @@ erDiagram
         numeric weekly_hours "up to 48"
         timestamp created_at
     }
+    LEAVE_TYPES {
+        bigint id PK
+        varchar code UK "upper case"
+        varchar name UK "whatever its case"
+        int annual_days "1 to 366, NULL: not counted"
+        timestamp created_at
+    }
+    LEAVE_BALANCES {
+        bigint id PK
+        bigint employee_id FK
+        bigint leave_type_id FK
+        int year "unique with the employee and the type"
+        int total_days
+        int used_days "0 to total_days"
+        timestamp created_at
+        timestamp updated_at
+    }
+    LEAVE_REQUESTS {
+        bigint id PK
+        bigint employee_id FK
+        bigint leave_type_id FK
+        date start_date
+        date end_date "not before start_date"
+        int days_count "working days, more than 0"
+        varchar status "PENDING, APPROVED, REJECTED, CANCELLED"
+        varchar reason
+        varchar reviewed_by "set on APPROVED and REJECTED"
+        timestamp reviewed_at
+        varchar review_comment
+        timestamp created_at
+        timestamp updated_at
+    }
+    LEAVE_REQUEST_DAYS {
+        bigint leave_request_id PK, FK
+        int year PK
+        int days "more than 0"
+    }
+    OUTBOX_EVENTS {
+        bigint seq PK
+        uuid id UK
+        varchar type "routing key, e.g. leave.approved"
+        text payload
+        int attempts
+        timestamp published_at
+    }
 ```
 
 `hr_db`, owned by hr-service. `employees.email` links a record to an account of `auth_db` without a foreign key: it is
 the subject of the caller's token. Nothing is deleted once an employee exists: they leave (`TERMINATED`), their
 contracts are ended. Two contracts of one employee never overlap: hr-service checks it with the employee's row locked
-(`SELECT ... FOR UPDATE`), which a `CHECK` cannot do.
+(`SELECT ... FOR UPDATE`), which a `CHECK` cannot do. The same lock covers the leave requests and balances of the
+employee: a balance never takes more days than it has (`CHECK`), and two requests sent at once cannot both take the
+last ones. A balance row is only written by the first approval of its year, with the type's `annual_days`.
+`leave_request_days` keeps the working days of a request per year as counted when it was made, which the approval
+takes and a cancellation gives back, even if the holidays change in the meantime. `outbox_events` is the outbox
+of `leave.approved`, as in order_db and payment_db; `V6` also inserts the usual leave types.
 
 ## Migrations
 
@@ -156,7 +211,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 | product-service | `product_db` | `V1` categories, `V2` products, `V3` index on `products.category_id` |
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |
-| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts |
+| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year |
 
 Flyway records each script it ran, with a checksum, in the `flyway_schema_history` table of that database, and
 never runs it again. Hibernate only checks the result (`ddl-auto: validate`): if an entity has a column that no

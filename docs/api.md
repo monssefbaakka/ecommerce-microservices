@@ -256,6 +256,18 @@ An employee's record carries the email of their account: `/me` finds it from the
 | POST | /api/hr/employees/{id}/contracts | Add a contract (below) | `HR_ADMIN` | 201, 400, 404, 409 |
 | GET | /api/hr/contracts/{id} | One contract | `HR_ADMIN` | 200, 404 |
 | POST | /api/hr/contracts/{id}/end | `{ "endDate": "2025-03-31" }`: end it earlier | `HR_ADMIN` | 200, 400, 404, 409 |
+| GET | /api/hr/leave-types | Kinds of leave, sorted by name | any HR role | 200 |
+| GET | /api/hr/leave-types/{id} | One kind of leave | any HR role | 200, 404 |
+| POST, PUT | /api/hr/leave-types, /{id} | `code` (unique, upper case), `name` (unique), `annualDays` (1-366, or none: not counted) | `HR_ADMIN` | 201/200, 400, 404, 409 |
+| POST | /api/hr/leave-requests | Ask for a leave, for the caller (below) | any HR role | 201, 400, 404, 409 |
+| GET | /api/hr/employees/me/leave-requests | The caller's requests, paged: `status`, `page`, `size`, `sort` (default `startDate,desc`) | any HR role | 200, 400, 404 |
+| GET | /api/hr/leave-requests | Requests to review, paged: `employeeId`, `status`, `page`, `size`, `sort`. A `MANAGER` gets their direct reports' ones | `MANAGER`, `HR_ADMIN` | 200, 400, 404 |
+| GET | /api/hr/leave-requests/{id} | One request: its employee, their direct manager, `HR_ADMIN` | any HR role | 200, 404 |
+| POST | /api/hr/leave-requests/{id}/approve | `{ "comment": "..." }` or no body: the days leave the balance, `leave.approved` is published | direct manager, `HR_ADMIN` | 200, 403, 404, 409 |
+| POST | /api/hr/leave-requests/{id}/reject | `{ "comment": "..." }`, required | direct manager, `HR_ADMIN` | 200, 400, 403, 404, 409 |
+| POST | /api/hr/leave-requests/{id}/cancel | Withdraw a request; an approved one gives its days back | the employee, `HR_ADMIN` | 200, 403, 404, 409 |
+| GET | /api/hr/employees/me/leave-balances?year= | The caller's balances, the current year by default | any HR role | 200, 404 |
+| GET | /api/hr/employees/{id}/leave-balances?year= | An employee's balances | `MANAGER` (own team), `HR_ADMIN` | 200, 404 |
 
 **Employees.** Request body:
 
@@ -287,6 +299,32 @@ employees, or if a contract only starts after the date.
 naming the other contract): the employee's row is locked while a contract is checked and saved, so two sent at the
 same moment cannot both pass. A contract is only shortened (`/end`, **409** if the date is later than its end);
 running it longer is a new contract. Salaries are only shown to `HR_ADMIN` and to the employee themselves.
+
+**Leaves.** Request body:
+
+```json
+{ "leaveTypeId": 1, "startDate": "2026-12-28", "endDate": "2027-01-05", "reason": "Vacances en famille" }
+```
+
+Only the working days count: neither the week-end nor a public holiday of the calendar in `hr.calendar`
+(`application.yml`), whose religious dates are estimates to check every year. The days are split per calendar year
+(`daysByYear`, here `{"2026": 4, "2027": 2}`): each year takes from its own balance. A request is refused with
+**400** if it ends before it starts, starts before the hire date or holds no working day, and with **409** if it shares
+a day with another pending or approved request of the employee, or if a year has not enough days left. What is left is
+the type's `annualDays`, minus what approved requests took, minus what pending ones would take. A type without
+`annualDays` (sick leave, unpaid leave) is never counted. The employee's row is locked while a request is checked,
+approved or cancelled, so two requests sent at once cannot both take the last days.
+
+A pending request is approved or rejected by the employee's direct manager or by `HR_ADMIN`; nobody decides on their
+own request (**403**), and anyone else gets a **404**. An approval takes the days from the balances again (**409** if
+one has run short meanwhile) and publishes `leave.approved` through the outbox: notification-service emails the
+employee. A rejection needs a comment. The employee, or `HR_ADMIN`, cancels a pending request at any time and an
+approved one before its first day (Casablanca time); its days go back to the balances. Their manager cannot (**403**).
+A decided or cancelled request does not change any more (**409**).
+
+A balance (`/leave-balances`) gives, for each type with `annualDays`, `totalDays`, `usedDays`, `pendingDays` and
+`availableDays` for one year. Until the first approval of the year it shows the type's full allowance: a later change
+of `annualDays` applies to the balances opened after it.
 
 ## Errors
 

@@ -5,6 +5,9 @@ import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Set;
 
 // The email of each event, in French like the shop. Reads only the fields it needs: the events can get more
@@ -15,10 +18,37 @@ public class EmailComposer {
     private static final String ORDER_PAID = "order.paid";
     private static final String ORDER_CANCELLED = "order.cancelled";
     private static final String PAYMENT_REFUNDED = "payment.refunded";
+    private static final String LEAVE_APPROVED = "leave.approved"; // from hr-service
 
-    public static final Set<String> TYPES = Set.of(ORDER_PLACED, ORDER_PAID, ORDER_CANCELLED, PAYMENT_REFUNDED);
+    // The events about an order, to the customer
+    static final Set<String> ORDER_TYPES = Set.of(ORDER_PLACED, ORDER_PAID, ORDER_CANCELLED, PAYMENT_REFUNDED);
+
+    public static final Set<String> TYPES = Set.of(ORDER_PLACED, ORDER_PAID, ORDER_CANCELLED, PAYMENT_REFUNDED,
+            LEAVE_APPROVED);
+
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public Email compose(String type, JsonNode event) {
+        return LEAVE_APPROVED.equals(type) ? leaveApproved(event) : orderEmail(type, event);
+    }
+
+    // To the employee: the days off and how many working days their balance gave
+    private Email leaveApproved(JsonNode event) {
+        String to = event.required("employeeEmail").asString();
+        String start = date(event.required("startDate"));
+        String end = date(event.required("endDate"));
+        String firstName = event.path("employeeFirstName").asString("");
+        return new Email(to, "Congé approuvé du %s au %s".formatted(start, end), """
+                Bonjour%s,
+
+                Votre demande de %s du %s au %s est approuvée : %d jour(s) ouvré(s) décompté(s).
+                Bon congé !
+                """.formatted(firstName.isBlank() ? "" : " " + firstName,
+                event.path("leaveTypeName").asString("congé").toLowerCase(Locale.FRENCH), start, end,
+                event.required("daysCount").asInt()));
+    }
+
+    private Email orderEmail(String type, JsonNode event) {
         String to = event.required("userEmail").asString();
         long order = event.required("orderId").asLong();
         return switch (type) {
@@ -46,6 +76,10 @@ public class EmailComposer {
                     """.formatted(price(event.required("amount")), order));
             default -> throw new IllegalArgumentException("No email for the event " + type);
         };
+    }
+
+    private static String date(JsonNode isoDate) {
+        return LocalDate.parse(isoDate.asString()).format(DATE);
     }
 
     private static String price(JsonNode amount) {

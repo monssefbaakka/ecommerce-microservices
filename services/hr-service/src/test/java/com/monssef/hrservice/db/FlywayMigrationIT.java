@@ -25,7 +25,7 @@ class FlywayMigrationIT extends IntegrationTest {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
         assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -68,6 +68,60 @@ class FlywayMigrationIT extends IntegrationTest {
         assertThatThrownBy(() -> insertContract(employee, "PERMANENT", "2024-06-01", "2024-05-31"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         insertContract(employee, "PERMANENT", "2024-01-01", null);
+    }
+
+    @Test
+    void leaveTypes_shouldStartWithTheUsualOnes() {
+        assertThat(jdbcTemplate.queryForList("SELECT code FROM leave_types ORDER BY code", String.class))
+                .containsExactly("ANNUAL", "MATERNITY", "SICK", "UNPAID");
+        assertThat(jdbcTemplate.queryForObject("SELECT annual_days FROM leave_types WHERE code = 'SICK'", Integer.class))
+                .isNull();
+    }
+
+    @Test
+    void leaveTypes_shouldRefuseAnAllowanceOfZeroDays() {
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO leave_types (code, name, annual_days, created_at) VALUES ('X', 'X', 0, now())"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void leaveBalances_shouldNeverUseMoreDaysThanTheyHave() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+
+        assertThatThrownBy(() -> insertBalance(employee, 18, 19)).isInstanceOf(DataIntegrityViolationException.class);
+        insertBalance(employee, 18, 18);
+        assertThatThrownBy(() -> insertBalance(employee, 18, 0)) // one balance per type and year
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void leaveRequests_shouldSayWhoDecided() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+
+        assertThatThrownBy(() -> insertRequest(employee, "APPROVED", "2026-12-07", "2026-12-11", 5))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertRequest(employee, "PENDING", "2026-12-11", "2026-12-07", 5))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertRequest(employee, "PENDING", "2026-12-12", "2026-12-13", 0))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertRequest(employee, "PENDING", "2026-12-07", "2026-12-11", 5);
+    }
+
+    private void insertBalance(long employee, int total, int used) {
+        jdbcTemplate.update("""
+                INSERT INTO leave_balances (employee_id, leave_type_id, year, total_days, used_days, created_at, updated_at)
+                VALUES (?, (SELECT id FROM leave_types WHERE code = 'ANNUAL'), 2026, ?, ?, now(), now())
+                """, employee, total, used);
+    }
+
+    private void insertRequest(long employee, String status, String start, String end, int days) {
+        jdbcTemplate.update("""
+                INSERT INTO leave_requests (employee_id, leave_type_id, start_date, end_date, days_count, status,
+                                            created_at, updated_at)
+                VALUES (?, (SELECT id FROM leave_types WHERE code = 'ANNUAL'), CAST(? AS DATE), CAST(? AS DATE), ?, ?,
+                        now(), now())
+                """, employee, start, end, days, status);
     }
 
     private long insertDepartment(String code, String name) {

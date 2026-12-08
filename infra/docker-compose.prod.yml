@@ -99,7 +99,7 @@ services:
 
   hr-service:
     environment:
-      <<: [*jwt-checking-keys, *metrics-password]
+      <<: [*jwt-checking-keys, *metrics-password, *rabbitmq-password]
       DB_PASSWORD: ${HR_DB_PASSWORD:?HR_DB_PASSWORD must be set in infra/.env}
     ports: !reset []
 

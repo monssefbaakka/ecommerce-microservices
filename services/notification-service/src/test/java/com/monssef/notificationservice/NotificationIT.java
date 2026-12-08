@@ -90,6 +90,20 @@ class NotificationIT {
     }
 
     @Test
+    void shouldEmailTheEmployee_whenHrServiceApprovesTheirLeave() throws Exception {
+        publish(UUID.randomUUID(), "leave.approved", """
+                {"leaveRequestId": 3, "employeeId": 4, "employeeNumber": "E-2", "employeeEmail": "amina@example.com",
+                 "employeeFirstName": "Amina", "leaveTypeCode": "ANNUAL", "leaveTypeName": "Congé annuel",
+                 "startDate": "2030-02-04", "endDate": "2030-02-08", "daysCount": 5, "reviewedBy": "manager@example.com"}
+                """);
+
+        Awaitility.await().atMost(WAIT).until(() -> inbox().get("total").asInt() == 1);
+        JsonNode message = inbox().get("messages").get(0);
+        assertThat(message.get("Subject").asString()).isEqualTo("Congé approuvé du 04/02/2030 au 08/02/2030");
+        assertThat(message.at("/To/0/Address").asString()).isEqualTo("amina@example.com");
+    }
+
+    @Test
     void shouldSendAnUnreadableEventToTheDeadLetterQueue_andGoOnWithTheNext() throws Exception {
         publish(UUID.randomUUID(), "order.paid", "{\"orderId\": 7}"); // nobody to write to
         publish(UUID.randomUUID(), "order.paid", "{\"orderId\": 8, \"userEmail\": \"john@example.com\", \"total\": 10}");

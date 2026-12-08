@@ -13,10 +13,11 @@ class EmailComposerTest {
     private final EmailComposer composer = new EmailComposer();
 
     @Test
-    void shouldComposeAnEmailForEveryTypeItIsBoundTo() {
+    void shouldComposeAnEmailForEveryOrderType() {
         JsonNode event = json("{\"orderId\": 7, \"userEmail\": \"john@example.com\", \"total\": 10, \"amount\": 10}");
 
-        assertThat(EmailComposer.TYPES).allSatisfy(type -> {
+        assertThat(EmailComposer.TYPES).containsAll(EmailComposer.ORDER_TYPES);
+        assertThat(EmailComposer.ORDER_TYPES).allSatisfy(type -> {
             Email email = composer.compose(type, event);
             assertThat(email.to()).isEqualTo("john@example.com");
             assertThat(email.subject()).contains("n°7");
@@ -37,6 +38,19 @@ class EmailComposerTest {
 
         assertThat(composer.compose("order.cancelled", json(event.formatted("EXPIRED"))).text()).contains("pas été payée à temps");
         assertThat(composer.compose("order.cancelled", json(event.formatted("CUSTOMER"))).text()).contains("vous l'avez demandé");
+    }
+
+    @Test
+    void shouldTellTheEmployeeTheirLeaveIsApproved() {
+        Email email = composer.compose("leave.approved", json("""
+                {"leaveRequestId": 3, "employeeEmail": "amina@example.com", "employeeFirstName": "Amina",
+                 "leaveTypeName": "Congé annuel", "startDate": "2030-02-04", "endDate": "2030-02-08", "daysCount": 5}
+                """));
+
+        assertThat(email.to()).isEqualTo("amina@example.com");
+        assertThat(email.subject()).isEqualTo("Congé approuvé du 04/02/2030 au 08/02/2030");
+        assertThat(email.text()).startsWith("Bonjour Amina,")
+                .contains("Votre demande de congé annuel du 04/02/2030 au 08/02/2030 est approuvée : 5 jour(s)");
     }
 
     @Test
