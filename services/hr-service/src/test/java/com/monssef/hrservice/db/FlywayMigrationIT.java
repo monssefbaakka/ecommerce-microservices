@@ -25,7 +25,7 @@ class FlywayMigrationIT extends IntegrationTest {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5");
+                .containsExactly("1", "2", "3", "4", "5", "6");
         assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -68,6 +68,21 @@ class FlywayMigrationIT extends IntegrationTest {
         assertThatThrownBy(() -> insertContract(employee, "PERMANENT", "2024-06-01", "2024-05-31"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         insertContract(employee, "PERMANENT", "2024-01-01", null);
+    }
+
+    @Test
+    void leaveTypes_shouldStartWithTheUsualOnes() {
+        assertThat(jdbcTemplate.queryForList("SELECT code FROM leave_types ORDER BY code", String.class))
+                .containsExactly("ANNUAL", "MATERNITY", "SICK", "UNPAID");
+        assertThat(jdbcTemplate.queryForObject("SELECT annual_days FROM leave_types WHERE code = 'SICK'", Integer.class))
+                .isNull();
+    }
+
+    @Test
+    void leaveTypes_shouldRefuseAnAllowanceOfZeroDays() {
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO leave_types (code, name, annual_days, created_at) VALUES ('X', 'X', 0, now())"))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private long insertDepartment(String code, String name) {

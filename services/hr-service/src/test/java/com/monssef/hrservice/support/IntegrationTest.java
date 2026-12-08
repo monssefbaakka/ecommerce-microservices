@@ -42,11 +42,13 @@ public abstract class IntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
-    // Each test starts from empty tables: tests never depend on the order they run in
+    // Each test starts from empty tables, but for the leave types V6 inserts: tests never depend on the order
+    // they run in
     @BeforeEach
     void cleanDatabase() {
         jdbcTemplate.execute(
                 "TRUNCATE contracts, employees, positions, departments, outbox_events RESTART IDENTITY CASCADE");
+        jdbcTemplate.update("DELETE FROM leave_types WHERE code NOT IN ('ANNUAL', 'SICK', 'MATERNITY', 'UNPAID')");
     }
 
     // Platform administrator: the only role allowed on /actuator/metrics

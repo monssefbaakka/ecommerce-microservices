@@ -36,9 +36,10 @@ public class SecurityConfig {
                 // auth-service never gives this role to an account, and the gateway only routes /api/**
                 .requestMatchers("/internal/**").hasRole("SERVICE")
                 // HR data: never for a shop account (USER) nor the platform ADMIN, only for the HR roles.
-                // Any employee reads their own record and the organization
+                // Any employee reads their own record, the organization and the kinds of leave
                 .requestMatchers(HttpMethod.GET, "/api/hr/employees/me", "/api/hr/employees/me/**",
-                        "/api/hr/departments/**", "/api/hr/positions/**").hasAnyRole(HR_ROLES)
+                        "/api/hr/departments/**", "/api/hr/positions/**", "/api/hr/leave-types/**")
+                        .hasAnyRole(HR_ROLES)
                 // A MANAGER reads the employees they manage (EmployeeService narrows the list), HR_ADMIN all of them
                 .requestMatchers(HttpMethod.GET, "/api/hr/employees", "/api/hr/employees/*")
                         .hasAnyRole("MANAGER", "HR_ADMIN")
