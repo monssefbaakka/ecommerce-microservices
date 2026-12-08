@@ -56,11 +56,16 @@ public class EmployeeService {
      * as if it did not exist: a manager cannot find out who works in the company outside their team.
      */
     public EmployeeDTO findById(CurrentUser viewer, Long id) {
+        return mapper.toDto(findVisibleEntity(viewer, id));
+    }
+
+    // The record behind findById, for the services that show data of an employee (their leave balances)
+    public Employee findVisibleEntity(CurrentUser viewer, Long id) {
         Employee employee = findEntityById(id);
         if (!viewer.hrAdmin() && !isSelfOrManagedBy(employee, findOwnRecord(viewer.email()))) {
             throw new ResourceNotFoundException("Employee", id);
         }
-        return mapper.toDto(employee);
+        return employee;
     }
 
     // The record of the caller: the employee whose email is their account's
