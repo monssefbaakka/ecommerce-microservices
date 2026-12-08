@@ -32,6 +32,43 @@ outbox:
   poll-interval: ${OUTBOX_POLL_INTERVAL:500ms}   # how long an event waits at most before it is published
   retention: 7d                         # published events are kept this long, to look into a problem
 
+hr:
+  # The days a leave counts: every day from its start to its end, except the week-end and the public holidays.
+  # TO CHECK against the Moroccan regulations and the company's own agreement before any real use: the
+  # list below is a starting point, not an official calendar
+  calendar:
+    weekend: [SATURDAY, SUNDAY]
+    # The same day every year (MM-dd)
+    yearly-holidays:
+      - "01-01"   # Nouvel An
+      - "01-11"   # Manifeste de l'Indépendance
+      - "01-14"   # Nouvel An amazigh
+      - "05-01"   # Fête du Travail
+      - "07-30"   # Fête du Trône
+      - "08-14"   # Allégeance Oued Eddahab
+      - "08-20"   # Révolution du Roi et du Peuple
+      - "08-21"   # Fête de la Jeunesse
+      - "11-06"   # Marche Verte
+      - "11-18"   # Fête de l'Indépendance
+    # The religious holidays follow the Hijri calendar: about 11 days earlier each year, and their exact day is
+    # only announced after the sighting of the moon. ESTIMATES, to replace with the official dates and to
+    # complete every year (yyyy-MM-dd). A year missing here counts these days as working days
+    holidays:
+      - "2026-03-20"   # Aïd al-Fitr
+      - "2026-03-21"
+      - "2026-05-27"   # Aïd al-Adha
+      - "2026-05-28"
+      - "2026-06-16"   # 1er Moharram 1448
+      - "2026-08-25"   # Aïd al-Mawlid
+      - "2026-08-26"
+      - "2027-03-10"   # Aïd al-Fitr
+      - "2027-03-11"
+      - "2027-05-17"   # Aïd al-Adha
+      - "2027-05-18"
+      - "2027-06-06"   # 1er Moharram 1449
+      - "2027-08-15"   # Aïd al-Mawlid
+      - "2027-08-16"
+
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
   swagger-ui:
