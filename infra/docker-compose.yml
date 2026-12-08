@@ -259,7 +259,7 @@ services:
     ports:
       - "8084:8084"
 
-  # Sends an email on the events of order-service and payment-service. No API, and nothing calls it
+  # Sends an email on the events of order-service, payment-service and hr-service. No API, and nothing calls it
   notification-service:
     <<: *spring-container
     build: ../services/notification-service
@@ -307,8 +307,10 @@ services:
       # Its own database on the shared PostgreSQL server (created by init-databases.sql)
       postgres:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      <<: [*tracing, *metrics-scraper, *jwt-checking-keys]
+      <<: [*tracing, *metrics-scraper, *jwt-checking-keys, *rabbitmq]
       DB_URL: jdbc:postgresql://postgres:5432/hr_db
       DB_USER: hr_service   # its own role, which cannot connect to the other databases
       DB_PASSWORD: ${HR_DB_PASSWORD:-hr_service}   # local dev only: required on a server
@@ -317,6 +319,7 @@ services:
     networks:
       - backend
       - database
+      - messaging   # publishes leave.approved
     ports:
       - "8086:8086"
 
