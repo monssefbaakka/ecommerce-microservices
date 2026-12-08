@@ -47,7 +47,8 @@ public abstract class IntegrationTest {
     @BeforeEach
     void cleanDatabase() {
         jdbcTemplate.execute(
-                "TRUNCATE contracts, employees, positions, departments, outbox_events RESTART IDENTITY CASCADE");
+                "TRUNCATE leave_request_days, leave_requests, leave_balances, contracts, employees, positions, "
+                        + "departments, outbox_events RESTART IDENTITY CASCADE");
         jdbcTemplate.update("DELETE FROM leave_types WHERE code NOT IN ('ANNUAL', 'SICK', 'MATERNITY', 'UNPAID')");
     }
 
