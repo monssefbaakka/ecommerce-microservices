@@ -12,6 +12,17 @@ spring:
       # and stops the startup otherwise (a migration forgotten next to an entity change)
       ddl-auto: validate
     open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ecommerce}
+    password: ${RABBITMQ_PASSWORD:ecommerce}
+    connection-timeout: 3s
+    # OutboxPublisher only marks an event as published once the broker confirmed it and routed it to a queue
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      observation-enabled: true         # the trace goes along in the headers of the message
 
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
@@ -82,6 +93,9 @@ management:
       percentiles-histogram:
         http.server.requests: true
   health:
+    rabbit:
+      # Without the broker the events wait, the HTTP API still works: not a reason to be DOWN in Eureka
+      enabled: false
     eureka:
       # This indicator reports the status Eureka holds for us, which itself comes from our health:
       # once DOWN (e.g. at startup), the service would stay DOWN forever. Not needed in our own health
