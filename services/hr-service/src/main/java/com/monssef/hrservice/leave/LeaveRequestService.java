@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.SortedMap;
@@ -36,6 +38,8 @@ public class LeaveRequestService {
     private final LeaveBalanceService balanceService;
     private final WorkingDayCalendar calendar;
     private final LeaveRequestMapper mapper;
+    private final LeaveEvents events;
+    private final Clock clock;
 
     /**
      * A request of the caller, for themselves. Its working days are counted with the calendar of the company;
@@ -107,6 +111,51 @@ public class LeaveRequestService {
             throw new ResourceNotFoundException("Leave request", id);
         }
         return mapper.toDto(leave);
+    }
+
+    /**
+     * The direct manager of the employee, or HR_ADMIN, approves a pending request: its days are taken from the
+     * balance of each year it covers (409 if one has not enough left), and leave.approved is written to the
+     * outbox in the same transaction.
+     */
+    @Transactional
+    public LeaveRequestDTO approve(CurrentUser viewer, Long id, String comment) {
+        LeaveRequest leave = findForDecision(viewer, id);
+        leave.approve(viewer.email(), blankToNull(comment), Instant.now(clock));
+        balanceService.take(leave.getEmployee(), leave.getLeaveType(), leave.getDaysByYear());
+        events.approved(leave);
+        return mapper.toDto(leave);
+    }
+
+    // The same people reject a pending request, saying why
+    @Transactional
+    public LeaveRequestDTO reject(CurrentUser viewer, Long id, String comment) {
+        if (blankToNull(comment) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection needs a comment");
+        }
+        LeaveRequest leave = findForDecision(viewer, id);
+        leave.reject(viewer.email(), comment.trim(), Instant.now(clock));
+        return mapper.toDto(leave);
+    }
+
+    /**
+     * A request about to change, with its employee's row locked like on a creation. Nobody decides on their own
+     * request (403, even HR_ADMIN); someone who may not read it gets a 404.
+     */
+    private LeaveRequest findForDecision(CurrentUser viewer, Long id) {
+        LeaveRequest leave = findEntityById(id);
+        employeeService.lockById(leave.getEmployee().getId());
+        if (isOwner(viewer, leave)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot review your own leave request");
+        }
+        if (!mayReview(viewer, leave)) {
+            throw new ResourceNotFoundException("Leave request", id);
+        }
+        return leave;
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text.trim();
     }
 
     private LeaveRequest findEntityById(Long id) {

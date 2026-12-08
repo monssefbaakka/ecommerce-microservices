@@ -4,6 +4,7 @@ import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.config.OpenApiConfig;
 import com.monssef.hrservice.leave.dto.LeaveRequestCreate;
 import com.monssef.hrservice.leave.dto.LeaveRequestDTO;
+import com.monssef.hrservice.leave.dto.LeaveReviewRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -117,5 +118,45 @@ public class LeaveRequestController {
     public LeaveRequestDTO findById(@Parameter(hidden = true) Authentication authentication,
                                     @PathVariable @Parameter(description = "Identifiant de la demande") Long id) {
         return service.findById(CurrentUser.from(authentication), id);
+    }
+
+    @PostMapping("/leave-requests/{id}/approve")
+    @Operation(summary = "Valider une demande",
+            description = "Par le manager direct de l'employé ou HR_ADMIN. Les jours sont décomptés du solde et "
+                    + "l'événement leave.approved est publié")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Demande approuvée",
+                    content = @Content(schema = @Schema(implementation = LeaveRequestDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Requête invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Sa propre demande, ou rôle non RH", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Demande introuvable, ou d'un employé que l'appelant ne "
+                    + "manage pas", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Demande déjà traitée, ou solde devenu insuffisant",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content)
+    })
+    public LeaveRequestDTO approve(@Parameter(hidden = true) Authentication authentication,
+                                   @PathVariable @Parameter(description = "Identifiant de la demande") Long id,
+                                   @Valid @RequestBody(required = false) LeaveReviewRequest request) {
+        return service.approve(CurrentUser.from(authentication), id, request == null ? null : request.getComment());
+    }
+
+    @PostMapping("/leave-requests/{id}/reject")
+    @Operation(summary = "Refuser une demande",
+            description = "Par le manager direct de l'employé ou HR_ADMIN, avec un commentaire")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Demande refusée",
+                    content = @Content(schema = @Schema(implementation = LeaveRequestDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Requête invalide, ou commentaire absent", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Sa propre demande, ou rôle non RH", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Demande introuvable, ou d'un employé que l'appelant ne "
+                    + "manage pas", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Demande déjà traitée", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content)
+    })
+    public LeaveRequestDTO reject(@Parameter(hidden = true) Authentication authentication,
+                                  @PathVariable @Parameter(description = "Identifiant de la demande") Long id,
+                                  @Valid @RequestBody LeaveReviewRequest request) {
+        return service.reject(CurrentUser.from(authentication), id, request.getComment());
     }
 }
