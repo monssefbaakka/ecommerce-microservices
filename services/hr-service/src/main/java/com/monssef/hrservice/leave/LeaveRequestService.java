@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.SortedMap;
@@ -135,6 +136,27 @@ public class LeaveRequestService {
         }
         LeaveRequest leave = findForDecision(viewer, id);
         leave.reject(viewer.email(), comment.trim(), Instant.now(clock));
+        return mapper.toDto(leave);
+    }
+
+    /**
+     * The employee withdraws their request, or HR_ADMIN does it for them: a pending one at any time, an approved
+     * one before its first day, whose days go back to the balances.
+     */
+    @Transactional
+    public LeaveRequestDTO cancel(CurrentUser viewer, Long id) {
+        LeaveRequest leave = findEntityById(id);
+        employeeService.lockById(leave.getEmployee().getId());
+        if (!isOwner(viewer, leave) && !viewer.hrAdmin()) {
+            if (mayReview(viewer, leave)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Only the employee or HR_ADMIN cancels a leave request");
+            }
+            throw new ResourceNotFoundException("Leave request", id);
+        }
+        if (leave.cancel(LocalDate.now(clock))) {
+            balanceService.giveBack(leave.getEmployee(), leave.getLeaveType(), leave.getDaysByYear());
+        }
         return mapper.toDto(leave);
     }
 

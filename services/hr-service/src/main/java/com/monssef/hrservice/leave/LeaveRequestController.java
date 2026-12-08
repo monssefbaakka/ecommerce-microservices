@@ -159,4 +159,22 @@ public class LeaveRequestController {
                                   @Valid @RequestBody LeaveReviewRequest request) {
         return service.reject(CurrentUser.from(authentication), id, request.getComment());
     }
+
+    @PostMapping("/leave-requests/{id}/cancel")
+    @Operation(summary = "Annuler une demande",
+            description = "Par l'employé qui l'a faite ou HR_ADMIN : en attente à tout moment, approuvée avant son "
+                    + "premier jour (ses jours reviennent au solde)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Demande annulée",
+                    content = @Content(schema = @Schema(implementation = LeaveRequestDTO.class))),
+            @ApiResponse(responseCode = "403", description = "Manager de l'employé, ou rôle non RH", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Demande introuvable, ou d'un autre employé", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Déjà refusée ou annulée, ou congé déjà commencé",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content)
+    })
+    public LeaveRequestDTO cancel(@Parameter(hidden = true) Authentication authentication,
+                                  @PathVariable @Parameter(description = "Identifiant de la demande") Long id) {
+        return service.cancel(CurrentUser.from(authentication), id);
+    }
 }
