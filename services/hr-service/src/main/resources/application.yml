@@ -76,6 +76,43 @@ hr:
     daily-hours: 8h                     # beyond it, on a working day, is overtime; a day off is all overtime
     unpaid-break: 1h                    # the lunch break, taken off the days longer than break-after
     break-after: 6h
+  # The rates of a payslip, in percent, and the amounts in dirhams. TO CHECK against the Moroccan regulations in
+  # force (CNSS, AMO, Code général des impôts, finance law of the year) before any real use: these values are a
+  # starting point taken from public sources, not an authority, and they change with the finance laws
+  payroll:
+    cnss:
+      employee-rate: 4.48               # social benefits, employee share, on the gross up to monthly-cap
+      employer-rate: 8.98               # the same, employer share
+      monthly-cap: 6000.00
+      family-allowance-rate: 6.40       # allocations familiales, employer only, on the whole gross
+      training-tax-rate: 1.60           # taxe de formation professionnelle, employer only, on the whole gross
+    amo:
+      employee-rate: 2.26               # assurance maladie obligatoire, on the whole gross
+      employer-rate: 4.11               # 2.26 + 1.85 of solidarity participation
+    professional-expenses:              # frais professionnels: a share of the gross, by annual gross
+      tiers:
+        - up-to: 78000.00
+          rate: 35
+        - rate: 25                      # above the last up-to
+      annual-cap: 35000.00
+    income-tax:
+      # Yearly scale of the IR on the net taxable income: a bracket's rate applies to the whole income once above
+      # its "from"; the deduction of each bracket (somme à déduire) is worked out from these lines
+      brackets:
+        - from: 0
+          rate: 0
+        - from: 40000
+          rate: 10
+        - from: 60000
+          rate: 20
+        - from: 80000
+          rate: 30
+        - from: 100000
+          rate: 34
+        - from: 180000
+          rate: 37
+      dependent-deduction: 500.00       # per dependent (spouse, child) and per year
+      max-dependents: 6
 
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
