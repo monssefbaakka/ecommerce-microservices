@@ -27,6 +27,7 @@
         <!-- 3.x is the line for Spring Boot 4 (2.8.x stays on Spring Boot 3) -->
         <springdoc.version>3.2.0</springdoc.version>
         <jacoco.version>0.8.13</jacoco.version>
+        <openpdf.version>2.2.2</openpdf.version>
     </properties>
 
     <dependencyManagement>
@@ -116,6 +117,12 @@
             <artifactId>jjwt-jackson</artifactId>
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
+        </dependency>
+        <!-- The payslip as a PDF (LGPL/MPL fork of iText 4) -->
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>${openpdf.version}</version>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
