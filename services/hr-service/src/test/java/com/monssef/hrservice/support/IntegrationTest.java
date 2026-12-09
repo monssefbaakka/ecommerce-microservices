@@ -42,12 +42,16 @@ public abstract class IntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
-    // Each test starts from empty tables, but for the leave types V6 inserts: tests never depend on the order
-    // they run in
+    @Autowired
+    protected TestClock clock;
+
+    // Each test starts from empty tables, but for the leave types V6 inserts, and on the real time: tests never
+    // depend on the order they run in
     @BeforeEach
     void cleanDatabase() {
+        clock.reset();
         jdbcTemplate.execute(
-                "TRUNCATE leave_request_days, leave_requests, leave_balances, contracts, employees, positions, "
+                "TRUNCATE attendances, leave_request_days, leave_requests, leave_balances, contracts, employees, positions, "
                         + "departments, outbox_events RESTART IDENTITY CASCADE");
         jdbcTemplate.update("DELETE FROM leave_types WHERE code NOT IN ('ANNUAL', 'SICK', 'MATERNITY', 'UNPAID')");
     }

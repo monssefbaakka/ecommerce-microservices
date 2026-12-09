@@ -25,7 +25,7 @@ class FlywayMigrationIT extends IntegrationTest {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -106,6 +106,53 @@ class FlywayMigrationIT extends IntegrationTest {
         assertThatThrownBy(() -> insertRequest(employee, "PENDING", "2026-12-12", "2026-12-13", 0))
                 .isInstanceOf(DataIntegrityViolationException.class);
         insertRequest(employee, "PENDING", "2026-12-07", "2026-12-11", 5);
+    }
+
+    @Test
+    void attendances_shouldHoldOneDayPerEmployee() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+        insertAttendance(employee, "PRESENT", 0, "2026-12-08 09:00", null, null, null);
+
+        assertThatThrownBy(() -> insertAttendance(employee, "PRESENT", 0, "2026-12-08 14:00", null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void attendances_shouldBeLateExactlyWithMinutesLate() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+
+        assertThatThrownBy(() -> insertAttendance(employee, "LATE", 0, "2026-12-07 09:00", null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertAttendance(employee, "PRESENT", 25, "2026-12-08 09:25", null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertAttendance(employee, "ABSENT", 0, "2026-12-09 09:00", null, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class); // worked out on reading, never stored
+        insertAttendance(employee, "LATE", 25, "2026-12-10 09:25", null, null, null);
+    }
+
+    @Test
+    void attendances_shouldCountTheTimeWorkedExactlyOnceCheckedOut() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+
+        assertThatThrownBy(() -> insertAttendance(employee, "PRESENT", 0, "2026-12-07 09:00", null, 480, 0))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertAttendance(employee, "PRESENT", 0, "2026-12-08 09:00", "2026-12-08 18:00", null,
+                null)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertAttendance(employee, "PRESENT", 0, "2026-12-09 09:00", "2026-12-09 08:00", 0, 0))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertAttendance(employee, "PRESENT", 0, "2026-12-10 09:00", "2026-12-10 10:00", 60,
+                61)).isInstanceOf(DataIntegrityViolationException.class); // more overtime than time worked
+        insertAttendance(employee, "PRESENT", 0, "2026-12-11 09:00", "2026-12-11 18:00", 480, 0);
+    }
+
+    private void insertAttendance(long employee, String status, int late, String checkIn, String checkOut,
+                                  Integer worked, Integer overtime) {
+        jdbcTemplate.update("""
+                INSERT INTO attendances (employee_id, work_date, check_in, check_out, status, late_minutes,
+                                         worked_minutes, overtime_minutes, created_at, updated_at)
+                VALUES (?, CAST(? AS TIMESTAMP)::date, CAST(? AS TIMESTAMPTZ), CAST(? AS TIMESTAMPTZ), ?, ?, ?, ?,
+                        now(), now())
+                """, employee, checkIn, checkIn, checkOut, status, late, worked, overtime);
     }
 
     private void insertBalance(long employee, int total, int used) {

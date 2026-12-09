@@ -104,6 +104,7 @@ erDiagram
     LEAVE_TYPES ||--o{ LEAVE_REQUESTS : "is the kind of"
     LEAVE_TYPES ||--o{ LEAVE_BALANCES : "is counted in"
     LEAVE_REQUESTS ||--|{ LEAVE_REQUEST_DAYS : "splits per year"
+    EMPLOYEES ||--o{ ATTENDANCES : "checks in"
     DEPARTMENTS {
         bigint id PK
         varchar code UK "upper case"
@@ -180,6 +181,19 @@ erDiagram
         int year PK
         int days "more than 0"
     }
+    ATTENDANCES {
+        bigint id PK
+        bigint employee_id FK
+        date work_date "unique with the employee"
+        timestamp check_in
+        timestamp check_out "not before check_in"
+        varchar status "PRESENT or LATE"
+        int late_minutes "more than 0 exactly when LATE"
+        int worked_minutes "set exactly with check_out"
+        int overtime_minutes "0 to worked_minutes"
+        timestamp created_at
+        timestamp updated_at
+    }
     OUTBOX_EVENTS {
         bigint seq PK
         uuid id UK
@@ -199,6 +213,9 @@ last ones. A balance row is only written by the first approval of its year, with
 `leave_request_days` keeps the working days of a request per year as counted when it was made, which the approval
 takes and a cancellation gives back, even if the holidays change in the meantime. `outbox_events` is the outbox
 of `leave.approved`, as in order_db and payment_db; `V6` also inserts the usual leave types.
+`attendances` only holds the days an employee checked in, one per day: the absences and the days of leave are worked
+out from the calendar and the approved leaves when the days are read, so an approval never leaves a stale row behind.
+Its lateness, time worked and overtime are kept as counted at the check-in and check-out.
 
 ## Migrations
 
@@ -211,7 +228,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 | product-service | `product_db` | `V1` categories, `V2` products, `V3` index on `products.category_id` |
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |
-| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year |
+| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year, `V9` attendances |
 
 Flyway records each script it ran, with a checksum, in the `flyway_schema_history` table of that database, and
 never runs it again. Hibernate only checks the result (`ddl-auto: validate`): if an entity has a column that no

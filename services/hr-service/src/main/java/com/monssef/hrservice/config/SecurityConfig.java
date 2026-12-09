@@ -43,12 +43,18 @@ public class SecurityConfig {
                 // A MANAGER reads the employees they manage (EmployeeService narrows the list), HR_ADMIN all of them
                 .requestMatchers(HttpMethod.GET, "/api/hr/employees", "/api/hr/employees/*")
                         .hasAnyRole("MANAGER", "HR_ADMIN")
-                // The same for the leave requests to review and the leave balances of an employee
-                .requestMatchers(HttpMethod.GET, "/api/hr/leave-requests", "/api/hr/employees/*/leave-balances")
+                // The same for the leave requests to review, and the leave balances, attendance and availability of an
+                // employee
+                .requestMatchers(HttpMethod.GET, "/api/hr/leave-requests", "/api/hr/employees/*/leave-balances",
+                        "/api/hr/employees/*/attendance", "/api/hr/employees/*/attendance/summary",
+                        "/api/hr/employees/*/availability")
                         .hasAnyRole("MANAGER", "HR_ADMIN")
                 // Any employee asks for a leave, reads, cancels it; LeaveRequestService checks the request is theirs,
                 // or that they are the direct manager of its employee
                 .requestMatchers("/api/hr/leave-requests", "/api/hr/leave-requests/**").hasAnyRole(HR_ROLES)
+                // Any employee checks in and out, for themselves
+                .requestMatchers(HttpMethod.POST, "/api/hr/attendance/check-in", "/api/hr/attendance/check-out")
+                        .hasAnyRole(HR_ROLES)
                 // Every other HR endpoint (writes, contracts and salaries): HR_ADMIN only
                 .requestMatchers("/api/hr/**").hasRole("HR_ADMIN")
                 // Anything not listed above needs a token: nothing is open by mistake

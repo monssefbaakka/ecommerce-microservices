@@ -64,6 +64,8 @@ The API is stateless: no session, no cookie. A missing, invalid or expired token
 | Swagger UI, `/v3/api-docs` | Public |
 | `GET /api/hr/departments/**`, `GET /api/hr/positions/**`, `GET /api/hr/employees/me/**` | `EMPLOYEE`, `MANAGER`, `HR_ADMIN` |
 | `GET /api/hr/employees`, `GET /api/hr/employees/{id}` | `MANAGER` (their direct reports), `HR_ADMIN` |
+| `POST /api/hr/attendance/check-in`, `POST /api/hr/attendance/check-out` | `EMPLOYEE`, `MANAGER`, `HR_ADMIN` (for themselves) |
+| `GET /api/hr/employees/{id}/attendance`, `.../attendance/summary`, `.../availability` | `MANAGER` (themselves and their direct reports), `HR_ADMIN` |
 | Every other `/api/hr/**` endpoint (writes, contracts) | `HR_ADMIN` |
 | `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (any role) |
 
@@ -268,6 +270,13 @@ An employee's record carries the email of their account: `/me` finds it from the
 | POST | /api/hr/leave-requests/{id}/cancel | Withdraw a request; an approved one gives its days back | the employee, `HR_ADMIN` | 200, 403, 404, 409 |
 | GET | /api/hr/employees/me/leave-balances?year= | The caller's balances, the current year by default | any HR role | 200, 404 |
 | GET | /api/hr/employees/{id}/leave-balances?year= | An employee's balances | `MANAGER` (own team), `HR_ADMIN` | 200, 404 |
+| POST | /api/hr/attendance/check-in | The caller arrives (below) | any HR role | 201, 404, 409 |
+| POST | /api/hr/attendance/check-out | The caller leaves: time worked and overtime of the day | any HR role | 200, 404, 409 |
+| GET | /api/hr/employees/me/attendance?from=&to= | The caller's days, oldest first: from the 1st of the month to today by default, 366 days at most | any HR role | 200, 400, 404 |
+| GET | /api/hr/employees/{id}/attendance?from=&to= | An employee's days | `MANAGER` (own team), `HR_ADMIN` | 200, 400, 404 |
+| GET | /api/hr/employees/me/attendance/summary?month=2026-12 | The caller's month, the current one by default | any HR role | 200, 400, 404 |
+| GET | /api/hr/employees/{id}/attendance/summary?month= | An employee's month | `MANAGER` (own team), `HR_ADMIN` | 200, 400, 404 |
+| GET | /api/hr/employees/{id}/availability?date= | Whether the employee is there that day, today by default | `MANAGER` (own team), `HR_ADMIN` | 200, 400, 404 |
 
 **Employees.** Request body:
 
@@ -325,6 +334,29 @@ A decided or cancelled request does not change any more (**409**).
 A balance (`/leave-balances`) gives, for each type with `annualDays`, `totalDays`, `usedDays`, `pendingDays` and
 `availableDays` for one year. Until the first approval of the year it shows the type's full allowance: a later change
 of `annualDays` applies to the balances opened after it.
+
+**Attendance.** Each employee checks in when they arrive and out when they leave, once a day, on the day of
+Casablanca. The rules are in `hr.attendance` (`application.yml`), a starting point to check against the company's
+hours: the day starts at 09:00, a check-in up to 10 minutes later is on time and beyond it the lateness counts from
+09:00 (09:25 is `LATE`, 25 minutes). A week-end day or a holiday is never late. The check-out counts the time worked,
+less an hour of lunch break on a day longer than 6 hours (only the minutes past 6 hours, up to the hour), and the
+overtime: what passes 8 hours on a working day, every minute on a day off. A check-in is refused (**409**) twice a day,
+on a day of an approved leave, before the hire date or after the employee left; a check-out without a check-in that
+day, or twice. A day must be closed before midnight: night shifts are not handled.
+
+A day of the history is `PRESENT` or `LATE` with its times when the employee checked in, even on a day off or of
+leave; `ON_LEAVE` on a working day of an approved leave; `ABSENT` on a past working day without either. Week-ends,
+holidays and today before a check-in are left out, as are the days before the hire date and after the employee left.
+These two statuses are worked out on reading: a leave approved afterwards turns an absence into a day of leave.
+
+The summary of a month gives `workingDays` (the whole month, while the employee is in the company), `presentDays`,
+`lateDays`, `absentDays`, `leaveDays`, and in minutes `lateMinutes`, `workedMinutes` and `overtimeMinutes`, up to
+today. A past day checked in but never out counts in `missingCheckOuts`, not in the time worked.
+
+`availability` tells whether the employee is there on a day, today by default (**400** in the future): `available` is
+true only when they checked in that day and, for today, have not left. `reason` says why: `PRESENT`, `CHECKED_OUT`,
+`NOT_CHECKED_IN`, `ON_LEAVE`, `ABSENT`, `DAY_OFF` or `NOT_EMPLOYED`. It is meant for order-service, which is not wired
+to it yet.
 
 ## Errors
 

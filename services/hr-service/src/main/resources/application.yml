@@ -68,6 +68,14 @@ hr:
       - "2027-06-06"   # 1er Moharram 1449
       - "2027-08-15"   # Aïd al-Mawlid
       - "2027-08-16"
+  # How a day of attendance is counted. TO CHECK against the company's working hours and the Code du travail
+  # (44 hours a week in the non-agricultural sector) before any real use: these values are a starting point
+  attendance:
+    work-start: "09:00"                 # a check-in after work-start + late-tolerance is late
+    late-tolerance: 10m                 # lateness then counts from work-start: 09:25 is 25 minutes late
+    daily-hours: 8h                     # beyond it, on a working day, is overtime; a day off is all overtime
+    unpaid-break: 1h                    # the lunch break, taken off the days longer than break-after
+    break-after: 6h
 
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
