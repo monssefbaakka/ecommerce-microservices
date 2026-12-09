@@ -6,6 +6,7 @@ import com.monssef.hrservice.contract.Contract;
 import com.monssef.hrservice.contract.ContractRepository;
 import com.monssef.hrservice.contract.ContractType;
 import com.monssef.hrservice.employee.dto.EmployeeDTO;
+import com.monssef.hrservice.employee.dto.EmployeeRequest;
 import com.monssef.hrservice.position.PositionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -198,6 +199,22 @@ class EmployeeServiceTest {
     }
 
     // --- Updating ---
+
+    @Test
+    void createAndUpdate_shouldKeepTheDependents_zeroWhenLeftOut() {
+        when(positionService.findEntityById(3L)).thenReturn(position(3L));
+        when(repository.save(any(Employee.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        EmployeeRequest request = request("E-0042", "amina@example.com", null);
+        request.setDependents(2);
+
+        assertThat(service.create(request).getDependents()).isEqualTo(2);
+
+        stranger.setDependents(3);
+        when(repository.findById(3L)).thenReturn(Optional.of(stranger));
+        service.update(3L, request("E-3", "stranger@example.com", null)); // a PUT without dependents
+
+        assertThat(stranger.getDependents()).isZero();
+    }
 
     @Test
     void update_shouldChangeTheManagedEntity() {
