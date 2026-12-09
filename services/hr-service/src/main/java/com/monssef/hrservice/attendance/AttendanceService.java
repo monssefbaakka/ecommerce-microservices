@@ -1,6 +1,7 @@
 package com.monssef.hrservice.attendance;
 
 import com.monssef.hrservice.attendance.dto.AttendanceDayDTO;
+import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.calendar.WorkingDayCalendar;
 import com.monssef.hrservice.employee.Employee;
 import com.monssef.hrservice.employee.EmployeeService;
@@ -17,12 +18,19 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * The check-in and check-out of the employees, on the day of the company's clock (Casablanca). The employee's row
- * stays locked until the commit, like on a leave request: two check-ins sent at once are checked one after the
- * other.
+ * The check-in and check-out of the employees, on the day of the company's clock (Casablanca), and the days they
+ * make. The employee's row stays locked during a check-in or check-out, like on a leave request: two check-ins
+ * sent at once are checked one after the other.
  */
 @Service
 @RequiredArgsConstructor
@@ -30,6 +38,9 @@ import java.util.Set;
 public class AttendanceService {
 
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
+
+    // The longest history read at once
+    private static final int MAX_DAYS = 366;
 
     private final AttendanceRepository repository;
     private final EmployeeService employeeService;
@@ -82,6 +93,85 @@ public class AttendanceService {
         int worked = rules.workedMinutes(attendance.getCheckIn(), now);
         attendance.checkOut(now, worked, rules.overtimeMinutes(worked, calendar.isWorkingDay(today)));
         return mapper.toDto(attendance); // saved by dirty checking
+    }
+
+    // The days of the caller from `from` to `to`, both included: from the 1st of the month to today by default
+    public List<AttendanceDayDTO> findMine(String email, LocalDate from, LocalDate to) {
+        return history(employeeService.findOwnRecord(email), from, to);
+    }
+
+    // HR_ADMIN reads anyone's days, a MANAGER their own and those of their direct reports (404 for the others)
+    public List<AttendanceDayDTO> findByEmployee(CurrentUser viewer, Long employeeId, LocalDate from, LocalDate to) {
+        return history(employeeService.findVisibleEntity(viewer, employeeId), from, to);
+    }
+
+    private List<AttendanceDayDTO> history(Employee employee, LocalDate from, LocalDate to) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate start = from != null ? from : today.withDayOfMonth(1);
+        LocalDate end = to != null ? to : today;
+        if (end.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to (%s) is before from (%s)".formatted(end, start));
+        }
+        if (ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "At most %d days at a time".formatted(MAX_DAYS));
+        }
+        return days(employee, start, end, today);
+    }
+
+    /**
+     * The days of an employee from start to end, both included, while they work for the company and up to today:
+     * <ul>
+     *     <li>a day they checked in is PRESENT or LATE, even a day off or a day of leave (they were there);</li>
+     *     <li>a working day of an approved leave is ON_LEAVE;</li>
+     *     <li>a past working day without a check-in is ABSENT. Today is not, until it is over.</li>
+     * </ul>
+     * Any other day (week-end, holiday, today before a check-in) is left out.
+     */
+    private List<AttendanceDayDTO> days(Employee employee, LocalDate start, LocalDate end, LocalDate today) {
+        LocalDate first = latest(start, employee.getHireDate());
+        LocalDate last = earliest(end, today);
+        if (employee.getTerminationDate() != null) {
+            last = earliest(last, employee.getTerminationDate());
+        }
+        if (last.isBefore(first)) {
+            return List.of();
+        }
+        Map<LocalDate, Attendance> checkedIn = repository
+                .findByEmployeeIdAndWorkDateBetweenOrderByWorkDate(employee.getId(), first, last).stream()
+                .collect(Collectors.toMap(Attendance::getWorkDate, Function.identity()));
+        Set<LocalDate> onLeave = leaveDays(employee, first, last);
+
+        List<AttendanceDayDTO> days = new ArrayList<>();
+        for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
+            Attendance attendance = checkedIn.get(day);
+            if (attendance != null) {
+                days.add(mapper.toDto(attendance));
+            } else if (calendar.isWorkingDay(day) && onLeave.contains(day)) {
+                days.add(AttendanceDayDTO.builder().date(day).status(AttendanceStatus.ON_LEAVE).build());
+            } else if (calendar.isWorkingDay(day) && day.isBefore(today)) {
+                days.add(AttendanceDayDTO.builder().date(day).status(AttendanceStatus.ABSENT).build());
+            }
+        }
+        return days;
+    }
+
+    // The days from first to last covered by an approved leave of the employee
+    private Set<LocalDate> leaveDays(Employee employee, LocalDate first, LocalDate last) {
+        Set<LocalDate> days = new HashSet<>();
+        leaveRequestRepository.findOverlapping(employee.getId(), Set.of(LeaveRequestStatus.APPROVED), first, last)
+                .forEach(leave -> latest(leave.getStartDate(), first)
+                        .datesUntil(earliest(leave.getEndDate(), last).plusDays(1))
+                        .forEach(days::add));
+        return days;
+    }
+
+    private static LocalDate latest(LocalDate a, LocalDate b) {
+        return a.isAfter(b) ? a : b;
+    }
+
+    private static LocalDate earliest(LocalDate a, LocalDate b) {
+        return a.isBefore(b) ? a : b;
     }
 
     private Employee lockOwnRecord(String email) {

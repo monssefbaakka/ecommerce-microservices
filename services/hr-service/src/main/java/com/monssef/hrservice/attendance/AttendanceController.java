@@ -1,6 +1,7 @@
 package com.monssef.hrservice.attendance;
 
 import com.monssef.hrservice.attendance.dto.AttendanceDayDTO;
+import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.config.OpenApiConfig;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -11,12 +12,19 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/hr")
@@ -59,5 +67,49 @@ public class AttendanceController {
     })
     public AttendanceDayDTO checkOut(@Parameter(hidden = true) Authentication authentication) {
         return service.checkOut(authentication.getName());
+    }
+
+    @GetMapping("/employees/me/attendance")
+    @Operation(summary = "Mon historique de pointage",
+            description = "Un jour par ligne, du plus ancien au plus récent : jours pointés (PRESENT, LATE), jours "
+                    + "ouvrés de congé approuvé (ON_LEAVE) et jours ouvrés passés sans pointage (ABSENT). Du 1er du "
+                    + "mois à aujourd'hui par défaut, 366 jours au plus")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Les jours de la période"),
+            @ApiResponse(responseCode = "400", description = "Date invalide, fin avant le début, ou plus de 366 jours",
+                    content = @Content),
+            @ApiResponse(responseCode = "404", description = "Aucune fiche pour ce compte", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé aux rôles EMPLOYEE, MANAGER et HR_ADMIN", content = @Content)
+    })
+    public List<AttendanceDayDTO> findMine(
+            @Parameter(hidden = true) Authentication authentication,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @Parameter(description = "Premier jour, inclus", example = "2026-12-01") LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @Parameter(description = "Dernier jour, inclus", example = "2026-12-31") LocalDate to) {
+        return service.findMine(authentication.getName(), from, to);
+    }
+
+    @GetMapping("/employees/{id}/attendance")
+    @Operation(summary = "Historique de pointage d'un employé",
+            description = "HR_ADMIN pour tous, un MANAGER pour lui-même et son équipe directe")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Les jours de la période"),
+            @ApiResponse(responseCode = "400", description = "Date invalide, fin avant le début, ou plus de 366 jours",
+                    content = @Content),
+            @ApiResponse(responseCode = "404", description = "Employé introuvable, ou hors de l'équipe du MANAGER",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé aux rôles MANAGER et HR_ADMIN", content = @Content)
+    })
+    public List<AttendanceDayDTO> findByEmployee(
+            @Parameter(hidden = true) Authentication authentication,
+            @PathVariable @Parameter(description = "Identifiant de l'employé") Long id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @Parameter(description = "Premier jour, inclus", example = "2026-12-01") LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @Parameter(description = "Dernier jour, inclus", example = "2026-12-31") LocalDate to) {
+        return service.findByEmployee(CurrentUser.from(authentication), id, from, to);
     }
 }
