@@ -25,7 +25,7 @@ class FlywayMigrationIT extends IntegrationTest {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
         assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -157,6 +157,30 @@ class FlywayMigrationIT extends IntegrationTest {
         insertPayslip(employee, 1, "8903.64");
         assertThatThrownBy(() -> insertPayslip(employee, 1, "8903.64"))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void onboardingTasks_shouldSayWhoTickedThem_onceAPlaceInTheChecklist() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+
+        assertThatThrownBy(() -> insertTask(employee, "ONBOARDING", 0, true, null))
+                .isInstanceOf(DataIntegrityViolationException.class); // done, but by nobody
+        assertThatThrownBy(() -> insertTask(employee, "ONBOARDING", 0, false, "hr@example.com"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertTask(employee, "TRAINING", 0, false, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertTask(employee, "ONBOARDING", 0, true, "hr@example.com");
+        insertTask(employee, "OFFBOARDING", 0, false, null);
+        assertThatThrownBy(() -> insertTask(employee, "ONBOARDING", 0, false, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private void insertTask(long employee, String type, int order, boolean done, String doneBy) {
+        jdbcTemplate.update("""
+                INSERT INTO onboarding_tasks (employee_id, type, sort_order, label, due_date, done, done_at, done_by,
+                                              created_at, updated_at)
+                VALUES (?, ?, ?, 'Remettre le badge', DATE '2024-01-05', ?, CASE WHEN ? THEN now() END, ?, now(), now())
+                """, employee, type, order, done, done, doneBy);
     }
 
     // 10 000 gross, 268.80 CNSS, 226.00 AMO, 601.56 IR: 8 903.64 net
