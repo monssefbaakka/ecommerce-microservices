@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -118,6 +119,15 @@ class SecurityConfigTest {
             "GET, /api/hr/employees, MANAGER, 200",
             "GET, /api/hr/employees/1, MANAGER, 200",
             "GET, /api/hr/employees/1, HR_ADMIN, 200",
+            // Onboarding tasks: one's own for every HR role; an employee's read and ticked by a MANAGER and HR_ADMIN
+            "GET, /api/hr/employees/me/tasks, EMPLOYEE, 200",
+            "GET, /api/hr/employees/1/tasks, EMPLOYEE, 403",
+            "GET, /api/hr/employees/1/tasks, MANAGER, 200",
+            "GET, /api/hr/employees/1/tasks, USER, 403",
+            "PATCH, /api/hr/employees/1/tasks/2, EMPLOYEE, 403",
+            "PATCH, /api/hr/employees/1/tasks/2, MANAGER, 200",
+            "PATCH, /api/hr/employees/1/tasks/2, HR_ADMIN, 200",
+            "PATCH, /api/hr/employees/me/tasks/2, ADMIN, 403",
             // Contracts and every write: HR_ADMIN only
             "GET, /api/hr/employees/1/contracts, MANAGER, 403",
             "GET, /api/hr/employees/1/contracts, HR_ADMIN, 200",
@@ -182,8 +192,14 @@ class SecurityConfigTest {
         }
 
         @GetMapping({"/api/hr/departments", "/api/hr/positions/{id}", "/api/hr/employees", "/api/hr/employees/{id}",
-                "/api/hr/employees/me", "/api/hr/employees/me/contracts", "/api/hr/employees/{id}/contracts"})
+                "/api/hr/employees/me", "/api/hr/employees/me/contracts", "/api/hr/employees/{id}/contracts",
+                "/api/hr/employees/me/tasks", "/api/hr/employees/{id}/tasks"})
         String hrRead() {
+            return "pong";
+        }
+
+        @PatchMapping("/api/hr/employees/{id}/tasks/{taskId}")
+        String hrTick() {
             return "pong";
         }
 
