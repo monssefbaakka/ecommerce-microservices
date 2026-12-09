@@ -6,7 +6,9 @@ import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.Locale;
 import java.util.Set;
 
@@ -19,17 +21,35 @@ public class EmailComposer {
     private static final String ORDER_CANCELLED = "order.cancelled";
     private static final String PAYMENT_REFUNDED = "payment.refunded";
     private static final String LEAVE_APPROVED = "leave.approved"; // from hr-service
+    private static final String PAYROLL_GENERATED = "payroll.generated"; // from hr-service
 
     // The events about an order, to the customer
     static final Set<String> ORDER_TYPES = Set.of(ORDER_PLACED, ORDER_PAID, ORDER_CANCELLED, PAYMENT_REFUNDED);
 
     public static final Set<String> TYPES = Set.of(ORDER_PLACED, ORDER_PAID, ORDER_CANCELLED, PAYMENT_REFUNDED,
-            LEAVE_APPROVED);
+            LEAVE_APPROVED, PAYROLL_GENERATED);
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public Email compose(String type, JsonNode event) {
-        return LEAVE_APPROVED.equals(type) ? leaveApproved(event) : orderEmail(type, event);
+        return switch (type) {
+            case LEAVE_APPROVED -> leaveApproved(event);
+            case PAYROLL_GENERATED -> payrollGenerated(event);
+            default -> orderEmail(type, event);
+        };
+    }
+
+    // To the employee: their payslip is ready. The event holds no amount: the payslip is read in the HR module
+    private Email payrollGenerated(JsonNode event) {
+        String to = event.required("employeeEmail").asString();
+        String month = Month.of(event.required("month").asInt()).getDisplayName(TextStyle.FULL, Locale.FRENCH);
+        String period = month + " " + event.required("year").asInt();
+        String firstName = event.path("employeeFirstName").asString("");
+        return new Email(to, "Bulletin de paie de " + period, """
+                Bonjour%s,
+
+                Votre bulletin de paie de %s est disponible dans votre espace RH.
+                """.formatted(firstName.isBlank() ? "" : " " + firstName, period));
     }
 
     // To the employee: the days off and how many working days their balance gave
