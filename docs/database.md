@@ -105,6 +105,8 @@ erDiagram
     LEAVE_TYPES ||--o{ LEAVE_BALANCES : "is counted in"
     LEAVE_REQUESTS ||--|{ LEAVE_REQUEST_DAYS : "splits per year"
     EMPLOYEES ||--o{ ATTENDANCES : "checks in"
+    EMPLOYEES ||--o{ PAYSLIPS : "is paid by"
+    CONTRACTS ||--o{ PAYSLIPS : "gives the salary of"
     DEPARTMENTS {
         bigint id PK
         varchar code UK "upper case"
@@ -131,6 +133,7 @@ erDiagram
         date termination_date "exactly when TERMINATED"
         bigint position_id FK
         bigint manager_id FK "another employee"
+        int dependents "0 to 20"
         timestamp created_at
         timestamp updated_at
     }
@@ -194,6 +197,26 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+    PAYSLIPS {
+        bigint id PK
+        bigint employee_id FK
+        bigint contract_id FK
+        int year "unique with the employee and the month"
+        int month "1 to 12"
+        int dependents
+        numeric gross_salary
+        numeric cnss_employee
+        numeric cnss_employer
+        numeric amo_employee
+        numeric amo_employer
+        numeric professional_expenses
+        numeric taxable_income
+        numeric family_deduction
+        numeric income_tax
+        numeric net_salary "gross - CNSS - AMO - IR"
+        varchar generated_by
+        timestamp created_at
+    }
     OUTBOX_EVENTS {
         bigint seq PK
         uuid id UK
@@ -216,6 +239,9 @@ of `leave.approved`, as in order_db and payment_db; `V6` also inserts the usual 
 `attendances` only holds the days an employee checked in, one per day: the absences and the days of leave are worked
 out from the calendar and the approved leaves when the days are read, so an approval never leaves a stale row behind.
 Its lateness, time worked and overtime are kept as counted at the check-in and check-out.
+`payslips` keeps one payslip per employee and month with every amount as calculated when it was generated, from
+the contract it names: a later change of the rates or of the salary does not touch it, and a `CHECK` makes sure the
+net is always the gross less what was withheld. `outbox_events` also carries `payroll.generated`.
 
 ## Migrations
 
@@ -228,7 +254,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 | product-service | `product_db` | `V1` categories, `V2` products, `V3` index on `products.category_id` |
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |
-| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year, `V9` attendances |
+| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year, `V9` attendances, `V10` dependents of the employees, `V11` payslips |
 
 Flyway records each script it ran, with a checksum, in the `flyway_schema_history` table of that database, and
 never runs it again. Hibernate only checks the result (`ddl-auto: validate`): if an entity has a column that no
