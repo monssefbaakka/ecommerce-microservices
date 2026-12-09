@@ -12,6 +12,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -70,6 +73,29 @@ public class PayrollController {
                               @PathVariable @Parameter(description = "Année", example = "2026") int year,
                               @PathVariable @Parameter(description = "Mois, de 1 à 12", example = "12") int month) {
         return service.findOne(CurrentUser.from(authentication), employeeId, year, month);
+    }
+
+    @GetMapping(value = "/payroll/{employeeId}/{year}/{month}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @Operation(summary = "Télécharger le bulletin d'un mois en PDF", description = "Pour HR_ADMIN et l'employé lui-même")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Le bulletin en PDF",
+                    content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE)),
+            @ApiResponse(responseCode = "400", description = "Mois invalide", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Pas de bulletin ce mois-là, ou celui d'un autre employé",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé aux rôles EMPLOYEE, MANAGER et HR_ADMIN", content = @Content)
+    })
+    public ResponseEntity<byte[]> exportPdf(@Parameter(hidden = true) Authentication authentication,
+                                            @PathVariable @Parameter(description = "Identifiant de l'employé") Long employeeId,
+                                            @PathVariable @Parameter(description = "Année", example = "2026") int year,
+                                            @PathVariable @Parameter(description = "Mois, de 1 à 12", example = "12") int month) {
+        PayrollService.PayslipFile file = service.exportPdf(CurrentUser.from(authentication), employeeId, year, month);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.name()).build()
+                        .toString())
+                .body(file.content());
     }
 
     @GetMapping("/employees/me/payslips")

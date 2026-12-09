@@ -31,6 +31,7 @@ public class PayrollService {
     private final ContractRepository contractRepository;
     private final PayrollCalculator calculator;
     private final PayslipMapper mapper;
+    private final PayslipPdf pdf;
     private final PayrollEvents events;
     private final Clock clock;
 
@@ -67,8 +68,7 @@ public class PayrollService {
         return mapper.toDto(findEntity(viewer, employeeId, year, month));
     }
 
-    // The payslip, for the PDF: the same people read it
-    public Payslip findEntity(CurrentUser viewer, Long employeeId, int year, int month) {
+    private Payslip findEntity(CurrentUser viewer, Long employeeId, int year, int month) {
         YearMonth period = period(year, month);
         Employee employee = employeeService.findEntityById(employeeId);
         if (!viewer.hrAdmin() && !employee.getEmail().equalsIgnoreCase(viewer.email())) {
@@ -77,6 +77,18 @@ public class PayrollService {
         return repository.findByEmployeeIdAndYearAndMonth(employeeId, year, month)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "No payslip of %s for employee %d".formatted(period, employeeId)));
+    }
+
+    /**
+     * The payslip as a PDF, for the same people. Rendered in the transaction: it reads the employee's position and
+     * department.
+     */
+    public PayslipFile exportPdf(CurrentUser viewer, Long employeeId, int year, int month) {
+        Payslip payslip = findEntity(viewer, employeeId, year, month);
+        return new PayslipFile(PayslipPdf.fileName(payslip), pdf.render(payslip));
+    }
+
+    public record PayslipFile(String name, byte[] content) {
     }
 
     // The payslips of the caller, the most recent first

@@ -67,8 +67,8 @@ class PayrollServiceTest {
         Clock clock = Clock.fixed(LocalDateTime.parse("2026-12-09T12:00:00").atZone(SchedulingConfig.ZONE).toInstant(),
                 SchedulingConfig.ZONE);
         service = new PayrollService(repository, employeeService, contractRepository,
-                new PayrollCalculator(PayrollCalculatorTest.RATES), Mappers.getMapper(PayslipMapper.class), events,
-                clock);
+                new PayrollCalculator(PayrollCalculatorTest.RATES), Mappers.getMapper(PayslipMapper.class),
+                new PayslipPdf(), events, clock);
     }
 
     // --- generate ---

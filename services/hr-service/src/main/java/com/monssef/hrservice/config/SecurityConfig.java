@@ -53,7 +53,8 @@ public class SecurityConfig {
                 // or that they are the direct manager of its employee
                 .requestMatchers("/api/hr/leave-requests", "/api/hr/leave-requests/**").hasAnyRole(HR_ROLES)
                 // A payslip is read by HR_ADMIN and the employee it is for: PayrollService checks it is theirs
-                .requestMatchers(HttpMethod.GET, "/api/hr/payroll/*/*/*").hasAnyRole(HR_ROLES)
+                .requestMatchers(HttpMethod.GET, "/api/hr/payroll/*/*/*", "/api/hr/payroll/*/*/*/pdf")
+                        .hasAnyRole(HR_ROLES)
                 // Any employee checks in and out, for themselves
                 .requestMatchers(HttpMethod.POST, "/api/hr/attendance/check-in", "/api/hr/attendance/check-out")
                         .hasAnyRole(HR_ROLES)
