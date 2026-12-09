@@ -69,6 +69,10 @@ public class Employee {
     @JoinColumn(name = "manager_id")
     private Employee manager;
 
+    // Spouse and children, each taking a share off the income tax (hr.payroll.income-tax)
+    @Column(nullable = false)
+    private int dependents;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;

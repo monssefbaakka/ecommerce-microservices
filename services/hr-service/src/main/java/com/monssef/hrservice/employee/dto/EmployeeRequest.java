@@ -2,6 +2,8 @@ package com.monssef.hrservice.employee.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -59,4 +61,11 @@ public class EmployeeRequest {
     @Schema(description = "Identifiant du manager direct, un employé actif ; absent en haut de l'organisation",
             example = "7")
     private Long managerId;
+
+    // Left out of the JSON, it is 0 (EmployeeMapper), on a creation as on a PUT that replaces the record
+    @Min(value = 0, message = "Le nombre de personnes à charge ne peut pas être négatif")
+    @Max(value = 20, message = "Le nombre de personnes à charge ne doit pas dépasser 20")
+    @Schema(description = "Personnes à charge (conjoint, enfants), pour la déduction de l'IR ; 0 par défaut",
+            example = "2")
+    private Integer dependents;
 }
