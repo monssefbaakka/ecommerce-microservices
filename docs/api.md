@@ -66,7 +66,8 @@ The API is stateless: no session, no cookie. A missing, invalid or expired token
 | `GET /api/hr/employees`, `GET /api/hr/employees/{id}` | `MANAGER` (their direct reports), `HR_ADMIN` |
 | `POST /api/hr/attendance/check-in`, `POST /api/hr/attendance/check-out` | `EMPLOYEE`, `MANAGER`, `HR_ADMIN` (for themselves) |
 | `GET /api/hr/employees/{id}/attendance`, `.../attendance/summary`, `.../availability` | `MANAGER` (themselves and their direct reports), `HR_ADMIN` |
-| Every other `/api/hr/**` endpoint (writes, contracts) | `HR_ADMIN` |
+| `GET /api/hr/payroll/{employeeId}/{year}/{month}` and its `/pdf` | `EMPLOYEE`, `MANAGER`, `HR_ADMIN` (their own payslip; `HR_ADMIN` all of them) |
+| Every other `/api/hr/**` endpoint (writes, contracts, generating a payslip) | `HR_ADMIN` |
 | `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (any role) |
 
 Without a valid token, a protected endpoint returns **401**. With a valid token but the wrong role, it returns **403**.
@@ -277,12 +278,17 @@ An employee's record carries the email of their account: `/me` finds it from the
 | GET | /api/hr/employees/me/attendance/summary?month=2026-12 | The caller's month, the current one by default | any HR role | 200, 400, 404 |
 | GET | /api/hr/employees/{id}/attendance/summary?month= | An employee's month | `MANAGER` (own team), `HR_ADMIN` | 200, 400, 404 |
 | GET | /api/hr/employees/{id}/availability?date= | Whether the employee is there that day, today by default | `MANAGER` (own team), `HR_ADMIN` | 200, 400, 404 |
+| POST | /api/hr/payroll/{employeeId}/{year}/{month} | Generate the payslip of a month (below) | `HR_ADMIN` | 201, 400, 404, 409 |
+| GET | /api/hr/payroll/{employeeId}/{year}/{month} | One payslip | the employee, `HR_ADMIN` | 200, 400, 404 |
+| GET | /api/hr/payroll/{employeeId}/{year}/{month}/pdf | The same as a PDF (`bulletin-E-0042-2026-12.pdf`) | the employee, `HR_ADMIN` | 200, 400, 404 |
+| GET | /api/hr/employees/me/payslips | The caller's payslips, most recent first | any HR role | 200, 404 |
+| GET | /api/hr/employees/{id}/payslips | An employee's payslips | `HR_ADMIN` | 200, 404 |
 
 **Employees.** Request body:
 
 ```json
 { "employeeNumber": "E-0042", "firstName": "Amina", "lastName": "Benali", "email": "amina.benali@example.com",
-  "phone": "+212 6 12 34 56 78", "hireDate": "2024-09-01", "positionId": 3, "managerId": 7 }
+  "phone": "+212 6 12 34 56 78", "hireDate": "2024-09-01", "positionId": 3, "managerId": 7, "dependents": 2 }
 ```
 
 The number and the email (whatever its case) are unique (**409**). The department is the position's. The manager must
@@ -291,6 +297,7 @@ be an active employee (**409**), not the employee themselves (**400**), nor some
 and those of their direct reports: any other one is a **404**, as if it did not exist. `sort` takes `employeeNumber`,
 `firstName`, `lastName`, `email`, `hireDate`, `status`, `terminationDate` or `createdAt` (default
 `lastName,firstName`), anything else is a **400**.
+`dependents` (spouse, children; 0 to 20, 0 when left out, also on a `PUT`) lowers the employee's income tax.
 
 An employee is never deleted: they leave. Their status becomes `TERMINATED` with the date, their contracts running past
 it end on it, and their record can no longer be edited (**409**). Refused (**409**) while they still manage active
@@ -357,6 +364,30 @@ today. A past day checked in but never out counts in `missingCheckOuts`, not in 
 true only when they checked in that day and, for today, have not left. `reason` says why: `PRESENT`, `CHECKED_OUT`,
 `NOT_CHECKED_IN`, `ON_LEAVE`, `ABSENT`, `DAY_OFF` or `NOT_EMPLOYED`. It is meant for order-service, which is not wired
 to it yet.
+
+**Payroll.** A simplified Moroccan payslip, in dirhams. Every rate, cap and bracket is in `hr.payroll`
+(`application.yml`), taken from public sources and **to check against the regulations in force** before any real use;
+missing or inconsistent values stop the startup. From the gross monthly salary of the contract running that month
+(the latest one if two share it):
+
+| Line | Calculation (values of `application.yml`) |
+|---|---|
+| CNSS, employee | 4.48 % of the gross up to 6 000 |
+| CNSS, employer | 8.98 % of the gross up to 6 000, plus 6.40 % (family allowances) and 1.60 % (vocational training tax) of the whole gross |
+| AMO | 2.26 % of the gross (employee), 4.11 % (employer) |
+| Professional expenses | 35 % of the gross while it stays under 78 000 a year, 25 % above, at most 35 000 a year |
+| Net taxable income | gross - professional expenses - CNSS and AMO of the employee |
+| Income tax (IR) | net taxable × 12 through the yearly scale (0 % to 40 000, 10 %, 20 %, 30 %, 34 % from 100 000, 37 % above 180 000), less 500 a year per dependent (6 at most), divided by 12 |
+| Net salary | gross - CNSS - AMO - IR of the employee |
+
+In its bracket the tax is the whole income times the bracket's rate less the bracket's deduction (4 000, 10 000,
+18 000, 22 000, 27 400): hr-service works the deductions out from the thresholds and rates, so the two can never
+disagree. Amounts are rounded to the centime. A payslip is generated once per employee and month (**409** the second
+time, or without a contract that month), never for a month to come (**400**); its amounts stay as calculated even if
+the rates or the salary change afterwards. It publishes `payroll.generated` through the outbox, without any amount:
+notification-service emails the employee that their payslip is ready. Only `HR_ADMIN` and the employee read a payslip,
+not even their manager (**404**). Not handled: proration of a month started or left halfway, overtime pay, seniority
+bonus, unpaid leave, other allowances.
 
 ## Errors
 
