@@ -264,8 +264,10 @@ class LeaveRequestIT extends IntegrationTest {
         return new HashMap<>(Map.of("leaveTypeId", leaveTypeId, "startDate", start, "endDate", end));
     }
 
+    // The events of the leave requests only: creating the employees wrote theirs
     private List<String> outboxTypes() {
-        return jdbcTemplate.queryForList("SELECT type FROM outbox_events ORDER BY seq", String.class);
+        return jdbcTemplate.queryForList("SELECT type FROM outbox_events WHERE type LIKE 'leave.%' ORDER BY seq",
+                String.class);
     }
 
     private String amina() {

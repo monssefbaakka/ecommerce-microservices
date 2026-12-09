@@ -64,10 +64,11 @@ class PayrollIT extends IntegrationTest {
         mockMvc.perform(auth(post("/api/hr/payroll/{id}/2030/2", amina), hrAdminToken()))
                 .andExpect(status().isCreated());
 
-        assertThat(jdbcTemplate.queryForList("SELECT type FROM outbox_events", String.class))
+        // Only the payroll's: creating the employees wrote theirs
+        assertThat(jdbcTemplate.queryForList("SELECT type FROM outbox_events WHERE type LIKE 'payroll.%'", String.class))
                 .containsExactly(PayrollEvents.GENERATED);
-        JsonNode event = objectMapper.readTree(
-                jdbcTemplate.queryForObject("SELECT payload FROM outbox_events", String.class));
+        JsonNode event = objectMapper.readTree(jdbcTemplate.queryForObject(
+                "SELECT payload FROM outbox_events WHERE type LIKE 'payroll.%'", String.class));
         assertThat(event.get("employeeEmail").asString()).isEqualTo("amina@example.com");
         assertThat(event.get("year").asInt()).isEqualTo(2030);
         assertThat(event.get("month").asInt()).isEqualTo(2);
