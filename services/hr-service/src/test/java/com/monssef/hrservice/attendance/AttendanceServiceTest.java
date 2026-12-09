@@ -76,7 +76,7 @@ class AttendanceServiceTest {
         assertThat(result.getDate()).isEqualTo(LocalDate.of(2026, 12, 8));
         assertThat(result.getStatus()).isEqualTo(AttendanceStatus.PRESENT);
         assertThat(result.getLateMinutes()).isZero();
-        assertThat(result.getCheckIn()).isEqualTo(Instant.parse("2026-12-08T08:10:30Z")); // Casablanca is UTC+1
+        assertThat(result.getCheckIn()).isEqualTo(local("2026-12-08T09:10:30"));
         assertThat(result.getWorkedMinutes()).isNull();
     }
 
@@ -159,7 +159,7 @@ class AttendanceServiceTest {
         // 9 h 30 less the hour of break: 8 h 30, 30 minutes over the day
         assertThat(result.getWorkedMinutes()).isEqualTo(510);
         assertThat(result.getOvertimeMinutes()).isEqualTo(30);
-        assertThat(result.getCheckOut()).isEqualTo(Instant.parse("2026-12-08T17:00:00Z"));
+        assertThat(result.getCheckOut()).isEqualTo(local("2026-12-08T18:00:00"));
         assertThat(today.isCheckedOut()).isTrue();
     }
 
@@ -196,9 +196,15 @@ class AttendanceServiceTest {
 
     // --- helpers ---
 
+    // This local time of Casablanca. Never an offset written by hand: it depends on the time-zone data of the JDK,
+    // which has moved Morocco between UTC+0 and UTC+1 from one release to the next
+    private static Instant local(String localDateTime) {
+        return LocalDateTime.parse(localDateTime).atZone(SchedulingConfig.ZONE).toInstant();
+    }
+
     // The service with the clock stopped at this local time of Casablanca
     private AttendanceService at(String localDateTime) {
-        Instant now = LocalDateTime.parse(localDateTime).atZone(SchedulingConfig.ZONE).toInstant();
+        Instant now = local(localDateTime);
         return new AttendanceService(repository, employeeService, leaveRequestRepository, CALENDAR, RULES,
                 Mappers.getMapper(AttendanceMapper.class), Clock.fixed(now, SchedulingConfig.ZONE));
     }
