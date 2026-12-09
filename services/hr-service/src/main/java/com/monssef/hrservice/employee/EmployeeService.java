@@ -36,6 +36,7 @@ public class EmployeeService {
     private final ContractRepository contractRepository;
     private final EmployeeMapper mapper;
     private final Checklists checklists;
+    private final EmployeeEvents events;
 
     /**
      * HR_ADMIN searches every employee. A MANAGER only gets the ones they manage directly: the filter on the
@@ -91,7 +92,7 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("No employee record for account " + email));
     }
 
-    // The onboarding checklist is made in the same transaction
+    // The onboarding checklist and employee.created are written in the same transaction
     @Transactional
     public EmployeeDTO create(EmployeeRequest request) {
         checkEmployeeNumberIsFree(request.getEmployeeNumber());
@@ -101,6 +102,7 @@ public class EmployeeService {
         employee.setManager(resolveManager(request.getManagerId(), null));
         Employee saved = repository.save(employee);
         checklists.onboard(saved);
+        events.created(saved);
         return mapper.toDto(saved);
     }
 
@@ -133,7 +135,7 @@ public class EmployeeService {
      * The employee leaves the company at the end of the given day: their contracts running past it end on it.
      * Refused while they still manage active employees (HR gives them another manager first), or when a contract
      * would only start after they left. Their row stays locked, like when a contract is added. Their offboarding
-     * checklist is made in the same transaction.
+     * checklist and employee.terminated are written in the same transaction.
      */
     @Transactional
     public EmployeeDTO terminate(Long id, LocalDate terminationDate) {
@@ -165,6 +167,7 @@ public class EmployeeService {
                 .forEach(contract -> contract.endOn(terminationDate)); // saved by dirty checking
         employee.terminate(terminationDate);
         checklists.offboard(employee);
+        events.terminated(employee);
         return mapper.toDto(employee);
     }
 
