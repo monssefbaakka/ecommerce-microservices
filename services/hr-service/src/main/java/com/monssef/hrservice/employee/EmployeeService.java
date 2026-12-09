@@ -6,6 +6,7 @@ import com.monssef.hrservice.contract.Contract;
 import com.monssef.hrservice.contract.ContractRepository;
 import com.monssef.hrservice.employee.dto.EmployeeDTO;
 import com.monssef.hrservice.employee.dto.EmployeeRequest;
+import com.monssef.hrservice.onboarding.Checklists;
 import com.monssef.hrservice.position.PositionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -34,6 +35,7 @@ public class EmployeeService {
     private final PositionService positionService;
     private final ContractRepository contractRepository;
     private final EmployeeMapper mapper;
+    private final Checklists checklists;
 
     /**
      * HR_ADMIN searches every employee. A MANAGER only gets the ones they manage directly: the filter on the
@@ -89,6 +91,7 @@ public class EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("No employee record for account " + email));
     }
 
+    // The onboarding checklist is made in the same transaction
     @Transactional
     public EmployeeDTO create(EmployeeRequest request) {
         checkEmployeeNumberIsFree(request.getEmployeeNumber());
@@ -96,7 +99,9 @@ public class EmployeeService {
         Employee employee = mapper.toEntity(request);
         employee.setPosition(positionService.findEntityById(request.getPositionId()));
         employee.setManager(resolveManager(request.getManagerId(), null));
-        return mapper.toDto(repository.save(employee));
+        Employee saved = repository.save(employee);
+        checklists.onboard(saved);
+        return mapper.toDto(saved);
     }
 
     @Transactional
@@ -127,7 +132,8 @@ public class EmployeeService {
     /**
      * The employee leaves the company at the end of the given day: their contracts running past it end on it.
      * Refused while they still manage active employees (HR gives them another manager first), or when a contract
-     * would only start after they left. Their row stays locked, like when a contract is added.
+     * would only start after they left. Their row stays locked, like when a contract is added. Their offboarding
+     * checklist is made in the same transaction.
      */
     @Transactional
     public EmployeeDTO terminate(Long id, LocalDate terminationDate) {
@@ -158,6 +164,7 @@ public class EmployeeService {
                 .filter(contract -> contract.runsAfter(terminationDate))
                 .forEach(contract -> contract.endOn(terminationDate)); // saved by dirty checking
         employee.terminate(terminationDate);
+        checklists.offboard(employee);
         return mapper.toDto(employee);
     }
 

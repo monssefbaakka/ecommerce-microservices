@@ -13,6 +13,4 @@ public interface OnboardingTaskRepository extends JpaRepository<OnboardingTask, 
     List<OnboardingTask> findByEmployeeIdAndTypeOrderBySortOrderAsc(Long employeeId, TaskType type);
 
     Optional<OnboardingTask> findByIdAndEmployeeId(Long id, Long employeeId);
-
-    boolean existsByEmployeeIdAndType(Long employeeId, TaskType type);
 }
