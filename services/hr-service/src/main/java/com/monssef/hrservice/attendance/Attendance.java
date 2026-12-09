@@ -17,8 +17,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -83,10 +81,10 @@ public class Attendance {
         return checkOut != null;
     }
 
+    // AttendanceService tells the employee they already left; a second check-out reaching here is a bug
     public void checkOut(Instant at, int worked, int overtime) {
         if (isCheckedOut()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "You already checked out on %s".formatted(workDate));
+            throw new IllegalStateException("Attendance %d is already checked out".formatted(id));
         }
         checkOut = at;
         workedMinutes = worked;

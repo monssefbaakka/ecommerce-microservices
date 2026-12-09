@@ -49,6 +49,9 @@ public class SecurityConfig {
                 // Any employee asks for a leave, reads, cancels it; LeaveRequestService checks the request is theirs,
                 // or that they are the direct manager of its employee
                 .requestMatchers("/api/hr/leave-requests", "/api/hr/leave-requests/**").hasAnyRole(HR_ROLES)
+                // Any employee checks in and out, for themselves
+                .requestMatchers(HttpMethod.POST, "/api/hr/attendance/check-in", "/api/hr/attendance/check-out")
+                        .hasAnyRole(HR_ROLES)
                 // Every other HR endpoint (writes, contracts and salaries): HR_ADMIN only
                 .requestMatchers("/api/hr/**").hasRole("HR_ADMIN")
                 // Anything not listed above needs a token: nothing is open by mistake
