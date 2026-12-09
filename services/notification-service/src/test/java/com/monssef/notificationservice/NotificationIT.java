@@ -104,6 +104,19 @@ class NotificationIT {
     }
 
     @Test
+    void shouldEmailTheEmployee_whenHrServiceGeneratesTheirPayslip() throws Exception {
+        publish(UUID.randomUUID(), "payroll.generated", """
+                {"payslipId": 9, "employeeId": 4, "employeeNumber": "E-2", "employeeEmail": "amina@example.com",
+                 "employeeFirstName": "Amina", "year": 2026, "month": 12}
+                """);
+
+        Awaitility.await().atMost(WAIT).until(() -> inbox().get("total").asInt() == 1);
+        JsonNode message = inbox().get("messages").get(0);
+        assertThat(message.get("Subject").asString()).isEqualTo("Bulletin de paie de décembre 2026");
+        assertThat(message.at("/To/0/Address").asString()).isEqualTo("amina@example.com");
+    }
+
+    @Test
     void shouldSendAnUnreadableEventToTheDeadLetterQueue_andGoOnWithTheNext() throws Exception {
         publish(UUID.randomUUID(), "order.paid", "{\"orderId\": 7}"); // nobody to write to
         publish(UUID.randomUUID(), "order.paid", "{\"orderId\": 8, \"userEmail\": \"john@example.com\", \"total\": 10}");
