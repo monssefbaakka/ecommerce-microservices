@@ -25,6 +25,7 @@ public interface EmployeeMapper {
     @Mapping(target = "manager", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "dependents", defaultValue = "0")
     Employee toEntity(EmployeeRequest request);
 
     @Mapping(target = "id", ignore = true)
@@ -34,5 +35,6 @@ public interface EmployeeMapper {
     @Mapping(target = "manager", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "dependents", defaultValue = "0")
     void update(EmployeeRequest request, @MappingTarget Employee employee);
 }

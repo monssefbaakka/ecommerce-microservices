@@ -25,7 +25,7 @@ class FlywayMigrationIT extends IntegrationTest {
         MigrationInfo[] applied = flyway.info().applied();
 
         assertThat(applied).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -143,6 +143,31 @@ class FlywayMigrationIT extends IntegrationTest {
         assertThatThrownBy(() -> insertAttendance(employee, "PRESENT", 0, "2026-12-10 09:00", "2026-12-10 10:00", 60,
                 61)).isInstanceOf(DataIntegrityViolationException.class); // more overtime than time worked
         insertAttendance(employee, "PRESENT", 0, "2026-12-11 09:00", "2026-12-11 18:00", 480, 0);
+    }
+
+    @Test
+    void payslips_shouldPayTheGrossLessWhatWasWithheld_onceAMonth() {
+        long employee = insertEmployee("E-1", "a@example.com", insertPosition(), "ACTIVE", null);
+        insertContract(employee, "PERMANENT", "2024-01-01", null);
+
+        assertThatThrownBy(() -> insertPayslip(employee, 1, "8903.65")) // a centime too many
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertPayslip(employee, 13, "8903.64"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertPayslip(employee, 1, "8903.64");
+        assertThatThrownBy(() -> insertPayslip(employee, 1, "8903.64"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // 10 000 gross, 268.80 CNSS, 226.00 AMO, 601.56 IR: 8 903.64 net
+    private void insertPayslip(long employee, int month, String net) {
+        jdbcTemplate.update("""
+                INSERT INTO payslips (employee_id, contract_id, year, month, dependents, gross_salary, cnss_employee,
+                                      cnss_employer, amo_employee, amo_employer, professional_expenses, taxable_income,
+                                      family_deduction, income_tax, net_salary, generated_by, created_at)
+                VALUES (?, (SELECT id FROM contracts WHERE employee_id = ?), 2030, ?, 0, 10000, 268.80, 1338.80, 226,
+                        411, 2500, 7005.20, 0, 601.56, CAST(? AS NUMERIC), 'hr@example.com', now())
+                """, employee, employee, month, net);
     }
 
     private void insertAttendance(long employee, String status, int late, String checkIn, String checkOut,

@@ -62,6 +62,9 @@ public class EmployeeDTO {
     @Schema(description = "Prénom et nom du manager direct", example = "Karim Alaoui")
     private String managerName;
 
+    @Schema(description = "Personnes à charge (conjoint, enfants), pour la déduction de l'IR", example = "2")
+    private int dependents;
+
     @Schema(description = "Date de création de la fiche")
     private Instant createdAt;
 

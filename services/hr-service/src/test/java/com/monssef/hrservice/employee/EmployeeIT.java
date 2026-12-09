@@ -111,6 +111,21 @@ class EmployeeIT extends IntegrationTest {
     }
 
     @Test
+    void create_shouldKeepTheDependents_upTo20() throws Exception {
+        Map<String, Object> request = new java.util.HashMap<>(Map.of(
+                "employeeNumber", "E-1", "firstName", "A", "lastName", "B", "email", "amina@example.com",
+                "hireDate", "2024-01-01", "positionId", accountant, "dependents", 21));
+        mockMvc.perform(auth(json(post("/api/hr/employees"), request), hrAdminToken()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("dependents"));
+
+        request.put("dependents", 2);
+        mockMvc.perform(auth(json(post("/api/hr/employees"), request), hrAdminToken()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.dependents").value(2));
+    }
+
+    @Test
     void create_shouldReturn409_whenTheEmailIsTakenWithAnotherCase() throws Exception {
         createEmployee("E-1", "amina@example.com", accountant, null);
 

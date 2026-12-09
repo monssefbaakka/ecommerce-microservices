@@ -54,6 +54,19 @@ class EmailComposerTest {
     }
 
     @Test
+    void shouldTellTheEmployeeTheirPayslipIsReady_withoutAnyAmount() {
+        Email email = composer.compose("payroll.generated", json("""
+                {"payslipId": 9, "employeeEmail": "amina@example.com", "employeeFirstName": "Amina",
+                 "year": 2026, "month": 12}
+                """));
+
+        assertThat(email.to()).isEqualTo("amina@example.com");
+        assertThat(email.subject()).isEqualTo("Bulletin de paie de décembre 2026");
+        assertThat(email.text()).startsWith("Bonjour Amina,")
+                .contains("Votre bulletin de paie de décembre 2026 est disponible");
+    }
+
+    @Test
     void shouldRefuseAnUnknownTypeOrAnEventWithoutRecipient() {
         assertThatThrownBy(() -> composer.compose("order.shipped", json("{\"orderId\": 7, \"userEmail\": \"john@example.com\"}")))
                 .isInstanceOf(IllegalArgumentException.class);
