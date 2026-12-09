@@ -1,6 +1,7 @@
 package com.monssef.hrservice.attendance;
 
 import com.monssef.hrservice.attendance.dto.AttendanceDayDTO;
+import com.monssef.hrservice.attendance.dto.AttendanceSummaryDTO;
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.config.OpenApiConfig;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 @RestController
@@ -111,5 +113,44 @@ public class AttendanceController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             @Parameter(description = "Dernier jour, inclus", example = "2026-12-31") LocalDate to) {
         return service.findByEmployee(CurrentUser.from(authentication), id, from, to);
+    }
+
+    @GetMapping("/employees/me/attendance/summary")
+    @Operation(summary = "Mon résumé du mois",
+            description = "Jours ouvrés, présences, retards, absences, congés, minutes travaillées et "
+                    + "supplémentaires. Le mois en cours par défaut, compté jusqu'à aujourd'hui")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Résumé du mois",
+                    content = @Content(schema = @Schema(implementation = AttendanceSummaryDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Mois invalide (yyyy-MM)", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Aucune fiche pour ce compte", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé aux rôles EMPLOYEE, MANAGER et HR_ADMIN", content = @Content)
+    })
+    public AttendanceSummaryDTO summarizeMine(
+            @Parameter(hidden = true) Authentication authentication,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM")
+            @Parameter(description = "Mois (yyyy-MM)", example = "2026-12") YearMonth month) {
+        return service.summarizeMine(authentication.getName(), month);
+    }
+
+    @GetMapping("/employees/{id}/attendance/summary")
+    @Operation(summary = "Résumé du mois d'un employé",
+            description = "HR_ADMIN pour tous, un MANAGER pour lui-même et son équipe directe")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Résumé du mois",
+                    content = @Content(schema = @Schema(implementation = AttendanceSummaryDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Mois invalide (yyyy-MM)", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Employé introuvable, ou hors de l'équipe du MANAGER",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé aux rôles MANAGER et HR_ADMIN", content = @Content)
+    })
+    public AttendanceSummaryDTO summarizeByEmployee(
+            @Parameter(hidden = true) Authentication authentication,
+            @PathVariable @Parameter(description = "Identifiant de l'employé") Long id,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM")
+            @Parameter(description = "Mois (yyyy-MM)", example = "2026-12") YearMonth month) {
+        return service.summarizeByEmployee(CurrentUser.from(authentication), id, month);
     }
 }

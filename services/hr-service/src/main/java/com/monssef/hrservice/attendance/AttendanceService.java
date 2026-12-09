@@ -1,6 +1,7 @@
 package com.monssef.hrservice.attendance;
 
 import com.monssef.hrservice.attendance.dto.AttendanceDayDTO;
+import com.monssef.hrservice.attendance.dto.AttendanceSummaryDTO;
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.calendar.WorkingDayCalendar;
 import com.monssef.hrservice.employee.Employee;
@@ -17,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -117,6 +119,56 @@ public class AttendanceService {
                     "At most %d days at a time".formatted(MAX_DAYS));
         }
         return days(employee, start, end, today);
+    }
+
+    // The month of the caller, the current one by default
+    public AttendanceSummaryDTO summarizeMine(String email, YearMonth month) {
+        return summarize(employeeService.findOwnRecord(email), month);
+    }
+
+    // The same people as for the history read the month of an employee
+    public AttendanceSummaryDTO summarizeByEmployee(CurrentUser viewer, Long employeeId, YearMonth month) {
+        return summarize(employeeService.findVisibleEntity(viewer, employeeId), month);
+    }
+
+    /**
+     * The days of the month up to today, added up. Only the days checked out count in the time worked: a day left
+     * open shows in missingCheckOuts instead, once it is over.
+     */
+    private AttendanceSummaryDTO summarize(Employee employee, YearMonth month) {
+        LocalDate today = LocalDate.now(clock);
+        YearMonth forMonth = month != null ? month : YearMonth.from(today);
+        LocalDate first = latest(forMonth.atDay(1), employee.getHireDate());
+        LocalDate last = forMonth.atEndOfMonth();
+        if (employee.getTerminationDate() != null) {
+            last = earliest(last, employee.getTerminationDate());
+        }
+        AttendanceSummaryDTO summary = AttendanceSummaryDTO.builder()
+                .employeeId(employee.getId())
+                .employeeName(employee.getFullName())
+                .month(forMonth.toString())
+                .workingDays(last.isBefore(first) ? 0 : calendar.workingDays(first, last))
+                .build();
+        for (AttendanceDayDTO day : days(employee, forMonth.atDay(1), forMonth.atEndOfMonth(), today)) {
+            switch (day.getStatus()) {
+                case ABSENT -> summary.setAbsentDays(summary.getAbsentDays() + 1);
+                case ON_LEAVE -> summary.setLeaveDays(summary.getLeaveDays() + 1);
+                case PRESENT, LATE -> {
+                    summary.setPresentDays(summary.getPresentDays() + 1);
+                    if (day.getStatus() == AttendanceStatus.LATE) {
+                        summary.setLateDays(summary.getLateDays() + 1);
+                        summary.setLateMinutes(summary.getLateMinutes() + day.getLateMinutes());
+                    }
+                    if (day.getWorkedMinutes() != null) {
+                        summary.setWorkedMinutes(summary.getWorkedMinutes() + day.getWorkedMinutes());
+                        summary.setOvertimeMinutes(summary.getOvertimeMinutes() + day.getOvertimeMinutes());
+                    } else if (day.getDate().isBefore(today)) {
+                        summary.setMissingCheckOuts(summary.getMissingCheckOuts() + 1);
+                    }
+                }
+            }
+        }
+        return summary;
     }
 
     /**

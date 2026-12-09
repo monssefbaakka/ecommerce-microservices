@@ -45,7 +45,7 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "HR_ADMIN")
                 // The same for the leave requests to review, the leave balances and the attendance of an employee
                 .requestMatchers(HttpMethod.GET, "/api/hr/leave-requests", "/api/hr/employees/*/leave-balances",
-                        "/api/hr/employees/*/attendance")
+                        "/api/hr/employees/*/attendance", "/api/hr/employees/*/attendance/summary")
                         .hasAnyRole("MANAGER", "HR_ADMIN")
                 // Any employee asks for a leave, reads, cancels it; LeaveRequestService checks the request is theirs,
                 // or that they are the direct manager of its employee
