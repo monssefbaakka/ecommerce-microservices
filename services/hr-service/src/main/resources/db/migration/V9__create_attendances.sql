@@ -21,9 +21,11 @@ CREATE TABLE attendances (
     -- LATE exactly when the check-in counted minutes late
     CONSTRAINT attendances_late_check CHECK (late_minutes >= 0 AND (status = 'LATE') = (late_minutes > 0)),
     CONSTRAINT attendances_check_out_check CHECK (check_out >= check_in),
-    -- The time worked and the overtime are known exactly once the employee checked out
+    -- The time worked and the overtime are known exactly once the employee checked out. IS NOT NULL spelled out:
+    -- a comparison with NULL is neither true nor false, and a CHECK only refuses false
     CONSTRAINT attendances_worked_check CHECK (
         (check_out IS NULL AND worked_minutes IS NULL AND overtime_minutes IS NULL)
-        OR (check_out IS NOT NULL AND worked_minutes >= 0 AND overtime_minutes BETWEEN 0 AND worked_minutes)),
+        OR (check_out IS NOT NULL AND worked_minutes IS NOT NULL AND overtime_minutes IS NOT NULL
+            AND worked_minutes >= 0 AND overtime_minutes BETWEEN 0 AND worked_minutes)),
     CONSTRAINT attendances_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES employees (id)
 );
