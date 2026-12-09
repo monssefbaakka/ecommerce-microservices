@@ -117,6 +117,23 @@ class NotificationIT {
     }
 
     @Test
+    void shouldWelcomeTheEmployee_andTellThemTheirLastDay_whenHrServiceCreatesAndTerminatesThem() throws Exception {
+        publish(UUID.randomUUID(), "employee.created", """
+                {"eventVersion": 1, "employeeId": 4, "employeeNumber": "E-2", "employeeEmail": "amina@example.com",
+                 "employeeFirstName": "Amina", "employeeLastName": "Benali", "hireDate": "2026-12-01", "positionId": 3,
+                 "positionTitle": "Comptable", "departmentId": 1, "departmentName": "Finance", "managerId": null}
+                """);
+        publish(UUID.randomUUID(), "employee.terminated", """
+                {"eventVersion": 1, "employeeId": 4, "employeeNumber": "E-2", "employeeEmail": "amina@example.com",
+                 "employeeFirstName": "Amina", "employeeLastName": "Benali", "terminationDate": "2030-06-30"}
+                """);
+
+        Awaitility.await().atMost(WAIT).until(() -> inbox().get("total").asInt() == 2);
+        assertThat(inbox().get("messages").valueStream().map(message -> message.get("Subject").asString()))
+                .containsExactlyInAnyOrder("Bienvenue ! Votre arrivée le 01/12/2026", "Votre départ le 30/06/2030");
+    }
+
+    @Test
     void shouldSendAnUnreadableEventToTheDeadLetterQueue_andGoOnWithTheNext() throws Exception {
         publish(UUID.randomUUID(), "order.paid", "{\"orderId\": 7}"); // nobody to write to
         publish(UUID.randomUUID(), "order.paid", "{\"orderId\": 8, \"userEmail\": \"john@example.com\", \"total\": 10}");
