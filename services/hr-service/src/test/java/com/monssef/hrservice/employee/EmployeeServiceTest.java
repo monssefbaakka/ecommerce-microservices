@@ -60,6 +60,9 @@ class EmployeeServiceTest {
     @Mock
     private Checklists checklists;
 
+    @Mock
+    private EmployeeEvents events;
+
     @Spy
     private EmployeeMapper mapper = Mappers.getMapper(EmployeeMapper.class);
 
@@ -177,6 +180,7 @@ class EmployeeServiceTest {
         assertThat(saved.getPosition().getId()).isEqualTo(3L);
         assertThat(saved.getHireDate()).isEqualTo(LocalDate.of(2024, 9, 1));
         verify(checklists).onboard(saved);
+        verify(events).created(saved);
     }
 
     @Test
@@ -202,6 +206,7 @@ class EmployeeServiceTest {
         assertStatus(() -> service.create(request("E-0042", "amina@example.com", 1L)), HttpStatus.CONFLICT);
         verify(repository, never()).save(any());
         verify(checklists, never()).onboard(any());
+        verify(events, never()).created(any());
     }
 
     // --- Updating ---
@@ -301,6 +306,7 @@ class EmployeeServiceTest {
         assertThat(current.getEndDate()).isEqualTo(LocalDate.of(2026, 12, 31));
         assertThat(past.getEndDate()).isEqualTo(LocalDate.of(2024, 6, 30)); // left alone
         verify(checklists).offboard(stranger);
+        verify(events).terminated(stranger);
     }
 
     @Test
@@ -313,6 +319,7 @@ class EmployeeServiceTest {
                 .hasMessageContaining("Employee 1 still manages 2 active employee(s)");
         assertThat(manager.isActive()).isTrue();
         verify(checklists, never()).offboard(any());
+        verify(events, never()).terminated(any());
     }
 
     @Test
@@ -342,6 +349,7 @@ class EmployeeServiceTest {
         assertStatus(() -> service.terminate(3L, LocalDate.of(2026, 12, 31)), HttpStatus.CONFLICT);
         assertThat(stranger.getTerminationDate()).isEqualTo(LocalDate.of(2025, 1, 31));
         verify(checklists, never()).offboard(any()); // made when they left the first time
+        verify(events, never()).terminated(any());
     }
 
     private Contract contract(Long id, String start, String end) {
