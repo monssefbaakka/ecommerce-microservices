@@ -2,6 +2,7 @@ package com.monssef.hrservice.attendance;
 
 import com.monssef.hrservice.attendance.dto.AttendanceDayDTO;
 import com.monssef.hrservice.attendance.dto.AttendanceSummaryDTO;
+import com.monssef.hrservice.attendance.dto.AvailabilityDTO;
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.config.OpenApiConfig;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,7 +33,8 @@ import java.util.List;
 @RequestMapping("/api/hr")
 @RequiredArgsConstructor
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
-@Tag(name = "Pointage", description = "Arrivées et départs des employés, leur historique et leur résumé du mois")
+@Tag(name = "Pointage", description = "Arrivées et départs des employés, leur historique, leur résumé du mois et "
+        + "leur disponibilité")
 public class AttendanceController {
 
     private final AttendanceService service;
@@ -152,5 +154,27 @@ public class AttendanceController {
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM")
             @Parameter(description = "Mois (yyyy-MM)", example = "2026-12") YearMonth month) {
         return service.summarizeByEmployee(CurrentUser.from(authentication), id, month);
+    }
+
+    @GetMapping("/employees/{id}/availability")
+    @Operation(summary = "Disponibilité d'un employé",
+            description = "Disponible s'il a pointé ce jour-là, et n'est pas reparti pour aujourd'hui : présent et pas "
+                    + "en congé. Aujourd'hui par défaut ; connue jusqu'à aujourd'hui seulement. HR_ADMIN pour tous, un "
+                    + "MANAGER pour lui-même et son équipe directe")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Disponibilité et sa raison",
+                    content = @Content(schema = @Schema(implementation = AvailabilityDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Date invalide, ou dans le futur", content = @Content),
+            @ApiResponse(responseCode = "404", description = "Employé introuvable, ou hors de l'équipe du MANAGER",
+                    content = @Content),
+            @ApiResponse(responseCode = "401", description = "Token absent ou invalide", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Réservé aux rôles MANAGER et HR_ADMIN", content = @Content)
+    })
+    public AvailabilityDTO availability(
+            @Parameter(hidden = true) Authentication authentication,
+            @PathVariable @Parameter(description = "Identifiant de l'employé") Long id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            @Parameter(description = "Jour, aujourd'hui par défaut", example = "2026-12-08") LocalDate date) {
+        return service.availability(CurrentUser.from(authentication), id, date);
     }
 }

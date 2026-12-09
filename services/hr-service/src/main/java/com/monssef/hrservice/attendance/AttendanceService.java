@@ -2,6 +2,7 @@ package com.monssef.hrservice.attendance;
 
 import com.monssef.hrservice.attendance.dto.AttendanceDayDTO;
 import com.monssef.hrservice.attendance.dto.AttendanceSummaryDTO;
+import com.monssef.hrservice.attendance.dto.AvailabilityDTO;
 import com.monssef.hrservice.auth.CurrentUser;
 import com.monssef.hrservice.calendar.WorkingDayCalendar;
 import com.monssef.hrservice.employee.Employee;
@@ -206,6 +207,42 @@ public class AttendanceService {
             }
         }
         return days;
+    }
+
+    /**
+     * Whether an employee is available on a day, today by default: they checked in that day, and for today have
+     * not checked out. A check-in wins over a leave, like in the history: they were there. Only known up to today.
+     * The same people as for the history ask.
+     */
+    public AvailabilityDTO availability(CurrentUser viewer, Long employeeId, LocalDate date) {
+        Employee employee = employeeService.findVisibleEntity(viewer, employeeId);
+        LocalDate today = LocalDate.now(clock);
+        LocalDate day = date != null ? date : today;
+        if (day.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Presence is only known up to today (%s)".formatted(today));
+        }
+        AvailabilityReason reason = availabilityReason(employee, day, today);
+        return new AvailabilityDTO(employee.getId(), day, reason == AvailabilityReason.PRESENT, reason);
+    }
+
+    private AvailabilityReason availabilityReason(Employee employee, LocalDate day, LocalDate today) {
+        if (day.isBefore(employee.getHireDate())
+                || employee.getTerminationDate() != null && day.isAfter(employee.getTerminationDate())) {
+            return AvailabilityReason.NOT_EMPLOYED;
+        }
+        Attendance attendance = repository.findByEmployeeIdAndWorkDate(employee.getId(), day).orElse(null);
+        if (attendance != null) {
+            return day.equals(today) && attendance.isCheckedOut()
+                    ? AvailabilityReason.CHECKED_OUT : AvailabilityReason.PRESENT;
+        }
+        if (isOnLeave(employee, day)) {
+            return AvailabilityReason.ON_LEAVE;
+        }
+        if (day.equals(today)) {
+            return AvailabilityReason.NOT_CHECKED_IN;
+        }
+        return calendar.isWorkingDay(day) ? AvailabilityReason.ABSENT : AvailabilityReason.DAY_OFF;
     }
 
     // The days from first to last covered by an approved leave of the employee
