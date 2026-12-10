@@ -31,6 +31,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     boolean existsByEmployeeNumber(String employeeNumber);
 
+    // The SAP sync finds an employee by their number, the key both sides share
+    @EntityGraph(attributePaths = {"position", "position.department", "manager"})
+    Optional<Employee> findByEmployeeNumber(String employeeNumber);
+
     boolean existsByEmailIgnoreCase(String email);
 
     long countByManagerIdAndStatus(Long managerId, EmployeeStatus status);
