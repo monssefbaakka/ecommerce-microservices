@@ -29,7 +29,7 @@ flowchart LR
     gateway -. "finds the services" .-> eureka["Eureka"]
     order <-.->|"events (outbox)"| rabbit{{"RabbitMQ"}}
     payment <-.->|"events (outbox)"| rabbit
-    hr -.->|"leave.approved, payroll.generated (outbox)"| rabbit
+    hr -.->|"leave.approved, payroll.generated,<br/>employee.created, employee.terminated (outbox)"| rabbit
     rabbit -. "order.cancelled" .-> product
     rabbit -. "events" .-> notification["notification-service"]
     auth --> authdb[(auth_db)]
@@ -50,7 +50,7 @@ flowchart LR
 | [product-service](services/product-service) | Categories and products, stock reservations for the orders | 8082 | `product_db` |
 | [order-service](services/order-service) | Cart, orders, expiry of unpaid orders | 8083 | `order_db` |
 | [payment-service](services/payment-service) | Simulated card payments, refunds | 8084 | `payment_db` |
-| [notification-service](services/notification-service) | Emails on the order, payment, approved leave and payslip events (Mailpit locally) | 8085 | `notification_db` |
+| [notification-service](services/notification-service) | Emails on the order, payment, approved leave, payslip, new employee and departure events (Mailpit locally) | 8085 | `notification_db` |
 | [hr-service](services/hr-service) | HR module, in progress: departments, positions, employees and their contracts, leave requests and balances, attendance, payroll, by role (`EMPLOYEE`, `MANAGER`, `HR_ADMIN`) | 8086 | `hr_db` |
 
 Each service is its own Maven project with its own Dockerfile and `/actuator/health`; a service with a database
@@ -174,7 +174,7 @@ Each phase is tracked as GitHub issues and delivered through its own branch and 
 | 7 | GitHub Actions: build and test every service, images published to GitHub Container Registry | Done |
 | 8 | Deployment on a server behind Caddy and HTTPS, React shop, Flyway, Zipkin, Prometheus and Grafana | Done |
 | 9 | Events through a transactional outbox to RabbitMQ, notification-service, one PostgreSQL role per service, RS256 user tokens ([ADR 0008](docs/adr/0008-rs256-user-tokens-and-a-separate-service-key.md)) | Done |
-| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | In progress: `hr-service` skeleton, `hr_db`, the `/api/hr/**` route and the HR roles; Core HR (departments, positions, employees, contracts); leaves (types, yearly balances, requests counted in working days with configurable Moroccan holidays, approval by the direct manager, `leave.approved`); attendance (check-in and check-out, lateness and overtime, history, monthly summary, availability of an employee); simplified Moroccan payroll (CNSS, AMO, professional expenses, IR with configurable rates to check, payslip PDF, `payroll.generated`) |
+| 10 | HR module (`hr-service`, its own `hr_db`, routed on `/api/hr/**`, for `EMPLOYEE` accounts) and SAP SuccessFactors integration | In progress: `hr-service` skeleton, `hr_db`, the `/api/hr/**` route and the HR roles; Core HR (departments, positions, employees, contracts); leaves (types, yearly balances, requests counted in working days with configurable Moroccan holidays, approval by the direct manager, `leave.approved`); attendance (check-in and check-out, lateness and overtime, history, monthly summary, availability of an employee); simplified Moroccan payroll (CNSS, AMO, professional expenses, IR with configurable rates to check, payslip PDF, `payroll.generated`); onboarding and offboarding checklists made on arrival and departure, `employee.created` and `employee.terminated` with a versioned payload |
 
 The code of phases 1 to 4 was split into the services in phase 5
 ([ADR 0007](docs/adr/0007-retire-the-first-application.md)).
