@@ -113,6 +113,34 @@ hr:
           rate: 37
       dependent-deduction: 500.00       # per dependent (spouse, child) and per year
       max-dependents: 6
+  # The checklists made for each employee: onboarding when they are created, offboarding when they leave. Each task
+  # is due due-in-days calendar days after the hire date (onboarding) or the termination date (offboarding), before
+  # it when negative. A change here only applies to the checklists made afterwards. To adapt to the company
+  onboarding:
+    onboarding:
+      - label: "Préparer le contrat de travail et le faire signer"
+        due-in-days: -3
+      - label: "Préparer le poste de travail et le matériel informatique"
+        due-in-days: -1
+      - label: "Créer les accès : messagerie, applications, badge"
+        due-in-days: 0
+      - label: "Accueillir l'employé et lui présenter son équipe"
+        due-in-days: 0
+      - label: "Déclarer l'employé à la CNSS"
+        due-in-days: 30                 # TO CHECK: the delay of the declaration of a new employee
+      - label: "Faire le point de fin de période d'essai"
+        due-in-days: 90
+    offboarding:
+      - label: "Planifier l'entretien de sortie"
+        due-in-days: -5
+      - label: "Récupérer le matériel et le badge"
+        due-in-days: 0
+      - label: "Fermer les accès : messagerie, applications"
+        due-in-days: 0
+      - label: "Préparer le solde de tout compte et le certificat de travail"
+        due-in-days: 0
+      - label: "Déclarer la sortie à la CNSS"
+        due-in-days: 30                 # TO CHECK: the delay of the declaration of a departure
 
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response

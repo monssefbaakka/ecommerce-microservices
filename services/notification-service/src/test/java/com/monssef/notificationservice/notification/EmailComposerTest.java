@@ -67,6 +67,42 @@ class EmailComposerTest {
     }
 
     @Test
+    void shouldWelcomeANewEmployee_withTheirDayAndPosition() {
+        Email email = composer.compose("employee.created", json("""
+                {"eventVersion": 1, "employeeId": 4, "employeeEmail": "amina@example.com", "employeeFirstName": "Amina",
+                 "hireDate": "2026-12-01", "positionTitle": "Comptable", "departmentName": "Finance"}
+                """));
+
+        assertThat(email.to()).isEqualTo("amina@example.com");
+        assertThat(email.subject()).isEqualTo("Bienvenue ! Votre arrivée le 01/12/2026");
+        assertThat(email.text()).startsWith("Bonjour Amina,")
+                .contains("Votre arrivée au poste de Comptable (Finance) est prévue le 01/12/2026.");
+    }
+
+    @Test
+    void shouldGiveTheLastDay_toAnEmployeeWhoLeaves() {
+        Email email = composer.compose("employee.terminated", json("""
+                {"eventVersion": 1, "employeeId": 4, "employeeEmail": "amina@example.com", "employeeFirstName": "Amina",
+                 "terminationDate": "2030-06-30"}
+                """));
+
+        assertThat(email.to()).isEqualTo("amina@example.com");
+        assertThat(email.subject()).isEqualTo("Votre départ le 30/06/2030");
+        assertThat(email.text()).contains("votre dernier jour dans l'entreprise est le 30/06/2030");
+    }
+
+    @Test
+    void shouldRefuseAnEmployeeEventOfAnotherVersion() {
+        assertThatThrownBy(() -> composer.compose("employee.terminated", json("""
+                {"eventVersion": 2, "employeeEmail": "amina@example.com", "terminationDate": "2030-06-30"}
+                """))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unsupported version 2 of employee.terminated");
+        assertThatThrownBy(() -> composer.compose("employee.created", json("""
+                {"employeeEmail": "amina@example.com", "hireDate": "2026-12-01"}
+                """))).hasMessage("Unsupported version 0 of employee.created");
+    }
+
+    @Test
     void shouldRefuseAnUnknownTypeOrAnEventWithoutRecipient() {
         assertThatThrownBy(() -> composer.compose("order.shipped", json("{\"orderId\": 7, \"userEmail\": \"john@example.com\"}")))
                 .isInstanceOf(IllegalArgumentException.class);

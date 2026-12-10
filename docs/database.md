@@ -107,6 +107,7 @@ erDiagram
     EMPLOYEES ||--o{ ATTENDANCES : "checks in"
     EMPLOYEES ||--o{ PAYSLIPS : "is paid by"
     CONTRACTS ||--o{ PAYSLIPS : "gives the salary of"
+    EMPLOYEES ||--o{ ONBOARDING_TASKS : "has to do"
     DEPARTMENTS {
         bigint id PK
         varchar code UK "upper case"
@@ -217,6 +218,19 @@ erDiagram
         varchar generated_by
         timestamp created_at
     }
+    ONBOARDING_TASKS {
+        bigint id PK
+        bigint employee_id FK
+        varchar type "ONBOARDING or OFFBOARDING"
+        int sort_order "unique with the employee and the type"
+        varchar label
+        date due_date
+        boolean done
+        timestamp done_at "set exactly while done"
+        varchar done_by "set exactly while done"
+        timestamp created_at
+        timestamp updated_at
+    }
     OUTBOX_EVENTS {
         bigint seq PK
         uuid id UK
@@ -242,6 +256,10 @@ Its lateness, time worked and overtime are kept as counted at the check-in and c
 `payslips` keeps one payslip per employee and month with every amount as calculated when it was generated, from
 the contract it names: a later change of the rates or of the salary does not touch it, and a `CHECK` makes sure the
 net is always the gross less what was withheld. `outbox_events` also carries `payroll.generated`.
+`onboarding_tasks` holds the onboarding checklist made with the employee and the offboarding one made when they
+leave, with the label and the due date copied from the configuration of that moment, in its order (`sort_order`).
+A task is ticked and unticked, never deleted; a `CHECK` keeps who ticked it and when set exactly while it is done.
+`outbox_events` also carries `employee.created` and `employee.terminated`.
 
 ## Migrations
 
@@ -254,7 +272,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 | product-service | `product_db` | `V1` categories, `V2` products, `V3` index on `products.category_id` |
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |
-| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year, `V9` attendances, `V10` dependents of the employees, `V11` payslips |
+| hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year, `V9` attendances, `V10` dependents of the employees, `V11` payslips, `V12` onboarding tasks |
 
 Flyway records each script it ran, with a checksum, in the `flyway_schema_history` table of that database, and
 never runs it again. Hibernate only checks the result (`ddl-auto: validate`): if an entity has a column that no

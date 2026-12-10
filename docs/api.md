@@ -67,6 +67,7 @@ The API is stateless: no session, no cookie. A missing, invalid or expired token
 | `POST /api/hr/attendance/check-in`, `POST /api/hr/attendance/check-out` | `EMPLOYEE`, `MANAGER`, `HR_ADMIN` (for themselves) |
 | `GET /api/hr/employees/{id}/attendance`, `.../attendance/summary`, `.../availability` | `MANAGER` (themselves and their direct reports), `HR_ADMIN` |
 | `GET /api/hr/payroll/{employeeId}/{year}/{month}` and its `/pdf` | `EMPLOYEE`, `MANAGER`, `HR_ADMIN` (their own payslip; `HR_ADMIN` all of them) |
+| `GET /api/hr/employees/{id}/tasks`, `PATCH /api/hr/employees/{id}/tasks/{taskId}` | `MANAGER` (reads their own and their direct reports' tasks, ticks their direct reports'), `HR_ADMIN` |
 | Every other `/api/hr/**` endpoint (writes, contracts, generating a payslip) | `HR_ADMIN` |
 | `/api/cart/**`, `/api/orders/**`, `/api/payments/**` and everything else | Logged in (any role) |
 
@@ -252,8 +253,8 @@ An employee's record carries the email of their account: `/me` finds it from the
 | GET | /api/hr/employees | Paged search: `departmentId`, `status`, `search` (first name, last name or number), `page`, `size`, `sort` | `MANAGER`, `HR_ADMIN` | 200, 400, 404 |
 | GET | /api/hr/employees/me | The caller's own record | any HR role | 200, 404 |
 | GET | /api/hr/employees/{id} | One record | `MANAGER`, `HR_ADMIN` | 200, 404 |
-| POST, PUT | /api/hr/employees, /{id} | Create or edit a record (below) | `HR_ADMIN` | 201/200, 400, 404, 409 |
-| POST | /api/hr/employees/{id}/termination | `{ "terminationDate": "2026-12-31" }`: the employee leaves | `HR_ADMIN` | 200, 400, 404, 409 |
+| POST, PUT | /api/hr/employees, /{id} | Create or edit a record (below). A creation makes the onboarding checklist and publishes `employee.created` | `HR_ADMIN` | 201/200, 400, 404, 409 |
+| POST | /api/hr/employees/{id}/termination | `{ "terminationDate": "2026-12-31" }`: the employee leaves, their offboarding checklist is made and `employee.terminated` published | `HR_ADMIN` | 200, 400, 404, 409 |
 | GET | /api/hr/employees/me/contracts | The caller's contracts, most recent first | any HR role | 200, 404 |
 | GET | /api/hr/employees/{id}/contracts | An employee's contracts, most recent first | `HR_ADMIN` | 200, 404 |
 | POST | /api/hr/employees/{id}/contracts | Add a contract (below) | `HR_ADMIN` | 201, 400, 404, 409 |
@@ -283,6 +284,9 @@ An employee's record carries the email of their account: `/me` finds it from the
 | GET | /api/hr/payroll/{employeeId}/{year}/{month}/pdf | The same as a PDF (`bulletin-E-0042-2026-12.pdf`) | the employee, `HR_ADMIN` | 200, 400, 404 |
 | GET | /api/hr/employees/me/payslips | The caller's payslips, most recent first | any HR role | 200, 404 |
 | GET | /api/hr/employees/{id}/payslips | An employee's payslips | `HR_ADMIN` | 200, 404 |
+| GET | /api/hr/employees/me/tasks?type= | The caller's onboarding and offboarding tasks (below) | any HR role | 200, 400, 404 |
+| GET | /api/hr/employees/{id}/tasks?type= | An employee's tasks, `ONBOARDING` or `OFFBOARDING` only with `type` | `MANAGER` (themselves, own team), `HR_ADMIN` | 200, 400, 404 |
+| PATCH | /api/hr/employees/{id}/tasks/{taskId} | `{ "done": true }` ticks a task, `false` unticks it | direct manager, `HR_ADMIN` | 200, 400, 403, 404 |
 
 **Employees.** Request body:
 
@@ -388,6 +392,34 @@ the rates or the salary change afterwards. It publishes `payroll.generated` thro
 notification-service emails the employee that their payslip is ready. Only `HR_ADMIN` and the employee read a payslip,
 not even their manager (**404**). Not handled: proration of a month started or left halfway, overtime pay, seniority
 bonus, unpaid leave, other allowances.
+
+**Onboarding and offboarding.** Creating an employee makes their onboarding checklist, and their termination makes
+their offboarding checklist, in the same transaction: the tasks of `hr.onboarding` (`application.yml`), each due
+`due-in-days` calendar days after the hire date or the termination date (before it when negative). A missing list or
+a task without a label or a due date stops the startup; an empty list (`[]`) means no checklist of that type. A change
+of the configuration only applies to the checklists made afterwards. A task reads:
+
+```json
+{ "id": 12, "employeeId": 4, "type": "OFFBOARDING", "label": "Récupérer le matériel et le badge",
+  "dueDate": "2026-12-31", "done": true, "doneAt": "2026-12-31T16:02:11Z", "doneBy": "manager@example.com" }
+```
+
+The onboarding tasks come first, each checklist in the order of the configuration. `HR_ADMIN` and the direct manager
+tick them (`doneBy` is the first one who did) and untick them; the employee reads theirs but does not tick them, nor
+does a `MANAGER` tick their own (**403**). A manager outside the employee's team gets a **404**. A task is never
+deleted, and the onboarding tasks left undone stay as they are when the employee leaves.
+
+Both changes publish an event through the outbox, with what the readers need to know who the employee is (no salary,
+phone nor dependents). notification-service sends a welcome email and, on the departure, the last day:
+
+| Event | Payload |
+|---|---|
+| `employee.created` | `eventVersion`, `employeeId`, `employeeNumber`, `employeeEmail`, `employeeFirstName`, `employeeLastName`, `hireDate`, `positionId`, `positionTitle`, `departmentId`, `departmentName`, `managerId` (null at the top) |
+| `employee.terminated` | `eventVersion`, `employeeId`, `employeeNumber`, `employeeEmail`, `employeeFirstName`, `employeeLastName`, `terminationDate` |
+
+`eventVersion` is 1. A field may be added without changing it; renaming or removing a field, or changing what it
+means, makes version 2. A reader checks it: notification-service sends an event of a version it does not know to its
+dead letter queue rather than a wrong email.
 
 ## Errors
 

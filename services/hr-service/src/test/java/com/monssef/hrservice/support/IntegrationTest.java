@@ -51,7 +51,7 @@ public abstract class IntegrationTest {
     void cleanDatabase() {
         clock.reset();
         jdbcTemplate.execute(
-                "TRUNCATE payslips, attendances, leave_request_days, leave_requests, leave_balances, contracts, employees, positions, "
+                "TRUNCATE onboarding_tasks, payslips, attendances, leave_request_days, leave_requests, leave_balances, contracts, employees, positions, "
                         + "departments, outbox_events RESTART IDENTITY CASCADE");
         jdbcTemplate.update("DELETE FROM leave_types WHERE code NOT IN ('ANNUAL', 'SICK', 'MATERNITY', 'UNPAID')");
     }

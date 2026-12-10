@@ -22,12 +22,17 @@ public class EmailComposer {
     private static final String PAYMENT_REFUNDED = "payment.refunded";
     private static final String LEAVE_APPROVED = "leave.approved"; // from hr-service
     private static final String PAYROLL_GENERATED = "payroll.generated"; // from hr-service
+    private static final String EMPLOYEE_CREATED = "employee.created"; // from hr-service
+    private static final String EMPLOYEE_TERMINATED = "employee.terminated"; // from hr-service
+
+    // The version of the employee events this composer reads: another one may have changed a field it relies on
+    private static final int EMPLOYEE_EVENT_VERSION = 1;
 
     // The events about an order, to the customer
     static final Set<String> ORDER_TYPES = Set.of(ORDER_PLACED, ORDER_PAID, ORDER_CANCELLED, PAYMENT_REFUNDED);
 
     public static final Set<String> TYPES = Set.of(ORDER_PLACED, ORDER_PAID, ORDER_CANCELLED, PAYMENT_REFUNDED,
-            LEAVE_APPROVED, PAYROLL_GENERATED);
+            LEAVE_APPROVED, PAYROLL_GENERATED, EMPLOYEE_CREATED, EMPLOYEE_TERMINATED);
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -35,8 +40,53 @@ public class EmailComposer {
         return switch (type) {
             case LEAVE_APPROVED -> leaveApproved(event);
             case PAYROLL_GENERATED -> payrollGenerated(event);
+            case EMPLOYEE_CREATED -> employeeCreated(event);
+            case EMPLOYEE_TERMINATED -> employeeTerminated(event);
             default -> orderEmail(type, event);
         };
+    }
+
+    // To the new employee: welcome, the day they start, their onboarding checklist is in the HR module
+    private Email employeeCreated(JsonNode event) {
+        requireEmployeeEventVersion(EMPLOYEE_CREATED, event);
+        String to = event.required("employeeEmail").asString();
+        String hireDate = date(event.required("hireDate"));
+        String position = event.path("positionTitle").asString("");
+        String department = event.path("departmentName").asString("");
+        String role = position.isBlank() ? "" : " au poste de " + position
+                + (department.isBlank() ? "" : " (" + department + ")");
+        return new Email(to, "Bienvenue ! Votre arrivée le " + hireDate, """
+                Bonjour%s,
+
+                Bienvenue ! Votre arrivée%s est prévue le %s.
+                Les étapes de votre accueil sont dans votre espace RH.
+                """.formatted(greeting(event), role, hireDate));
+    }
+
+    // To the employee who leaves: their last day, the HR service sees to the rest
+    private Email employeeTerminated(JsonNode event) {
+        requireEmployeeEventVersion(EMPLOYEE_TERMINATED, event);
+        String to = event.required("employeeEmail").asString();
+        String lastDay = date(event.required("terminationDate"));
+        return new Email(to, "Votre départ le " + lastDay, """
+                Bonjour%s,
+
+                Votre départ est enregistré : votre dernier jour dans l'entreprise est le %s.
+                Le service RH vous accompagne pour les dernières formalités (matériel, accès, solde de tout compte).
+                """.formatted(greeting(event), lastDay));
+    }
+
+    // A version this composer does not know goes to the dead letter queue rather than send a wrong email
+    private static void requireEmployeeEventVersion(String type, JsonNode event) {
+        int version = event.path("eventVersion").asInt(0);
+        if (version != EMPLOYEE_EVENT_VERSION) {
+            throw new IllegalArgumentException("Unsupported version %d of %s".formatted(version, type));
+        }
+    }
+
+    private static String greeting(JsonNode event) {
+        String firstName = event.path("employeeFirstName").asString("");
+        return firstName.isBlank() ? "" : " " + firstName;
     }
 
     // To the employee: their payslip is ready. The event holds no amount: the payslip is read in the HR module

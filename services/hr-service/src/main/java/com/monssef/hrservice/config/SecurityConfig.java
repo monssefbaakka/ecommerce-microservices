@@ -43,12 +43,14 @@ public class SecurityConfig {
                 // A MANAGER reads the employees they manage (EmployeeService narrows the list), HR_ADMIN all of them
                 .requestMatchers(HttpMethod.GET, "/api/hr/employees", "/api/hr/employees/*")
                         .hasAnyRole("MANAGER", "HR_ADMIN")
-                // The same for the leave requests to review, and the leave balances, attendance and availability of an
-                // employee
+                // The same for the leave requests to review, and the leave balances, attendance, availability and
+                // onboarding tasks of an employee
                 .requestMatchers(HttpMethod.GET, "/api/hr/leave-requests", "/api/hr/employees/*/leave-balances",
                         "/api/hr/employees/*/attendance", "/api/hr/employees/*/attendance/summary",
-                        "/api/hr/employees/*/availability")
+                        "/api/hr/employees/*/availability", "/api/hr/employees/*/tasks")
                         .hasAnyRole("MANAGER", "HR_ADMIN")
+                // A MANAGER ticks the onboarding tasks of their direct reports: OnboardingTaskService checks it
+                .requestMatchers(HttpMethod.PATCH, "/api/hr/employees/*/tasks/*").hasAnyRole("MANAGER", "HR_ADMIN")
                 // Any employee asks for a leave, reads, cancels it; LeaveRequestService checks the request is theirs,
                 // or that they are the direct manager of its employee
                 .requestMatchers("/api/hr/leave-requests", "/api/hr/leave-requests/**").hasAnyRole(HR_ROLES)
