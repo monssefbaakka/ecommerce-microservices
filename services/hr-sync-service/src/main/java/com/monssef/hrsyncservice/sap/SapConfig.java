@@ -7,8 +7,10 @@ import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import java.net.http.HttpClient;
 import java.time.Clock;
 
 /**
@@ -22,11 +24,18 @@ public class SapConfig {
 
     @Bean
     RestClient sapRestClient(RestClient.Builder builder, SapProperties properties) {
-        HttpClientSettings settings = HttpClientSettings.defaults()
-                .withTimeouts(properties.connectTimeout(), properties.readTimeout());
-        return builder
-                .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings))
-                .build();
+        return builder.requestFactory(requestFactory(properties)).build();
+    }
+
+    /**
+     * The JDK client with the timeouts of application.yml, in HTTP/1.1: SuccessFactors serves OData over it, and the
+     * JDK would otherwise try to upgrade a plain http:// connection to HTTP/2 (h2c), which the WireMock of the
+     * profile mock cancels on a request with a body.
+     */
+    public static ClientHttpRequestFactory requestFactory(SapProperties properties) {
+        return ClientHttpRequestFactoryBuilder.jdk()
+                .withHttpClientCustomizer(client -> client.version(HttpClient.Version.HTTP_1_1))
+                .build(HttpClientSettings.defaults().withTimeouts(properties.connectTimeout(), properties.readTimeout()));
     }
 
     @Bean
