@@ -35,6 +35,7 @@ jobs:
           - { name: payment-service, path: services/payment-service }
           - { name: notification-service, path: services/notification-service }
           - { name: hr-service, path: services/hr-service }
+          - { name: hr-sync-service, path: services/hr-sync-service }
           - { name: api-gateway, path: services/api-gateway }
     steps:
       - uses: actions/checkout@v5
@@ -249,6 +250,7 @@ jobs:
           - { name: payment-service, path: services/payment-service }
           - { name: notification-service, path: services/notification-service }
           - { name: hr-service, path: services/hr-service }
+          - { name: hr-sync-service, path: services/hr-sync-service }
           - { name: api-gateway, path: services/api-gateway }
           - { name: frontend, path: frontend }
     steps:
@@ -416,6 +418,7 @@ jobs:
           PAYMENT_DB_PASSWORD: placeholder
           NOTIFICATION_DB_PASSWORD: placeholder
           HR_DB_PASSWORD: placeholder
+          HR_SYNC_DB_PASSWORD: placeholder
           RABBITMQ_PASSWORD: placeholder
           METRICS_PASSWORD: placeholder
           GRAFANA_ADMIN_PASSWORD: placeholder
