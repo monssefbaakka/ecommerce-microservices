@@ -39,6 +39,14 @@ spring:
             # Method, URL, status and time of each call; never the headers, so never the SERVICE token
             logger-level: basic
 
+sync:
+  import:
+    # The nightly import of the employees of SAP (Spring cron: second minute hour day month weekday, Casablanca
+    # time). "-" turns it off; POST /api/sync/import starts one by hand
+    cron: ${SYNC_IMPORT_CRON:0 0 2 * * *}
+    # An import still RUNNING after this long was stopped with its instance: marked FAILED, the next one can start
+    abandon-after: 2h
+
 # SAP SuccessFactors: the address and the credentials come from the profile (mock or sap)
 sap:
   page-size: 100                        # employments per page of the import (SuccessFactors allows up to 1000)
