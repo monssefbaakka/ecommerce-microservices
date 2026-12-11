@@ -48,6 +48,11 @@ spring:
               uri: lb://hr-service
               predicates:
                 - Path=/api/hr/**
+            # The SAP SuccessFactors synchronisation of the HR module: imports and their log
+            - id: hr-sync-service
+              uri: lb://hr-sync-service
+              predicates:
+                - Path=/api/sync/**
             # Any other path gets a 404 from the gateway itself, in the common error format
 
 server:
