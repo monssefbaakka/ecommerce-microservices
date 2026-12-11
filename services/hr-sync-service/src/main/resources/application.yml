@@ -16,6 +16,14 @@ spring:
       # and stops the startup otherwise (a migration forgotten next to an entity change)
       ddl-auto: validate
     open-in-view: false
+  data:
+    redis:
+      # The cache of the reference data of SAP (CacheConfig): shared by the instances
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s                       # Redis down costs a second per name, then SAP is asked
+  cache:
+    type: redis
   cloud:
     loadbalancer:
       cache:
@@ -37,6 +45,7 @@ sap:
   connect-timeout: 5s
   read-timeout: 30s                     # a page of 100 employments with their navigations takes a few seconds
   token-renew-before: 5m                # the token (24 h) is renewed 5 minutes before it expires
+  reference-cache-ttl: 1h               # how long a department or job code name stays in Redis
 
 # No address for hr-service: its Feign client is resolved by name through Eureka.
 # A fixed address (no Eureka) can be set with spring.cloud.openfeign.client.config.hr-service.url
@@ -165,6 +174,9 @@ management:
       percentiles-histogram:
         http.server.requests: true
   health:
+    redis:
+      # Redis only holds a cache: without it the names are read from SAP. Not a reason to be DOWN in Eureka
+      enabled: false
     eureka:
       # This indicator reports the status Eureka holds for us, which itself comes from our health:
       # once DOWN (e.g. at startup), the service would stay DOWN forever. Not needed in our own health
