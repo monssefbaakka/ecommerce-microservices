@@ -6,3 +6,7 @@ sap:
   client-id: ${SAP_CLIENT_ID}           # API key of the OAuth2 client (Admin Center > Manage OAuth2 Client Applications)
   user-id: ${SAP_USER_ID}               # technical user with the permissions of the OData entities read and written
   private-key: ${SAP_PRIVATE_KEY}       # private key of the X.509 certificate of the OAuth2 client, Base64. A secret
+  hire:
+    company: ${SAP_HIRE_COMPANY}        # FOCompany external code of the legal entity
+    event-reason: ${SAP_HIRE_EVENT_REASON:HIRNEW}   # FOEventReason external code of a hire
+    email-type: ${SAP_HIRE_EMAIL_TYPE}  # picklist option id of a business email (PerEmail.emailType)

@@ -7,3 +7,7 @@ sap:
   client-id: mock-client-id
   user-id: sfapi
   private-key: bW9jay1wcml2YXRlLWtleQ==
+  hire:
+    company: MOCKCO
+    event-reason: HIRNEW
+    email-type: B

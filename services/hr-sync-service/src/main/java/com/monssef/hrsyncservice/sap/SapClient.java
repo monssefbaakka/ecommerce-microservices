@@ -6,10 +6,12 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.MissingNode;
 
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -63,6 +65,54 @@ public class SapClient {
             next = nextPage(d, page);
         }
         return employees;
+    }
+
+    // true when SAP already has a User with this id: an employee imported from SAP, or already sent
+    public boolean userExists(String userId) {
+        URI uri = UriComponentsBuilder.fromUriString(properties.baseUrl())
+                .path(ODATA + "User(" + literal(userId) + ")")
+                .queryParam("$format", "json")
+                .queryParam("$select", "userId")
+                .encode().build().toUri();
+        return calls.call("GET User", () -> {
+            try {
+                get(uri);
+                return true;
+            } catch (HttpClientErrorException.NotFound e) {
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Creates or updates entities in one call (POST /odata/v2/upsert), in the order given: SuccessFactors needs a
+     * person before their employment, an employment before its job. It answers 200 even when an entity is refused:
+     * the status of each one is in the answer, and any ERROR makes a SapRejectedException with the messages of SAP.
+     * Sent again as it is, an upsert gives the same entities: retried like a read.
+     */
+    public void upsert(List<Map<String, Object>> entities) {
+        URI uri = UriComponentsBuilder.fromUriString(properties.baseUrl()).path(ODATA + "upsert")
+                .queryParam("$format", "json").encode().build().toUri();
+        JsonNode answer = calls.call("POST upsert", () -> authorized(token -> http.post().uri(uri)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .body(entities)
+                .retrieve()
+                .body(JsonNode.class)));
+        JsonNode results = answer == null ? MissingNode.getInstance() : answer.path("d");
+        List<String> refused = new ArrayList<>();
+        results.forEach(result -> {
+            if (!"OK".equalsIgnoreCase(result.path("status").asString(""))) {
+                refused.add(result.path("key").asString("?") + ": " + result.path("message").asString("no message"));
+            }
+        });
+        if (refused.isEmpty() && results.isEmpty()) {
+            refused.add("no status in the answer");
+        }
+        if (!refused.isEmpty()) {
+            throw new SapRejectedException("Upsert refused by SAP: " + String.join("; ", refused));
+        }
     }
 
     // The name of a department (FODepartment, effective-dated: the record of today), by its external code
@@ -124,7 +174,7 @@ public class SapClient {
     }
 
     // An OData string literal: in single quotes, a quote inside doubled
-    static String literal(String value) {
+    public static String literal(String value) {
         return "'" + value.replace("'", "''") + "'";
     }
 }

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * sometimes with an offset ("/Date(1709251200000+0000)/"). SuccessFactors sends the dates of EmpEmployment and
  * EmpJob (no time of day) this way.
  */
-final class ODataDates {
+public final class ODataDates {
 
     private static final Pattern DATE = Pattern.compile("/Date\\((-?\\d+)([+-]\\d{4})?\\)/");
 
@@ -19,7 +19,7 @@ final class ODataDates {
     }
 
     // null for null or blank; IllegalArgumentException when it is not an OData date
-    static LocalDate parse(String text) {
+    public static LocalDate parse(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
@@ -31,7 +31,7 @@ final class ODataDates {
         return LocalDate.ofInstant(Instant.ofEpochMilli(Long.parseLong(matcher.group(1))), ZoneOffset.UTC);
     }
 
-    static String format(LocalDate date) {
+    public static String format(LocalDate date) {
         return "/Date(" + date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() + ")/";
     }
 }
