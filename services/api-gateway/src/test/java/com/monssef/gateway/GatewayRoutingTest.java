@@ -31,6 +31,7 @@ class GatewayRoutingTest {
     private static final StubService ORDER_SERVICE = new StubService("order");
     private static final StubService PAYMENT_SERVICE = new StubService("payment");
     private static final StubService HR_SERVICE = new StubService("hr");
+    private static final StubService HR_SYNC_SERVICE = new StubService("hr-sync");
 
     @Autowired
     private WebTestClient client;
@@ -45,6 +46,7 @@ class GatewayRoutingTest {
         registry.add("spring.cloud.discovery.client.simple.instances.order-service[0].uri", ORDER_SERVICE::url);
         registry.add("spring.cloud.discovery.client.simple.instances.payment-service[0].uri", PAYMENT_SERVICE::url);
         registry.add("spring.cloud.discovery.client.simple.instances.hr-service[0].uri", HR_SERVICE::url);
+        registry.add("spring.cloud.discovery.client.simple.instances.hr-sync-service[0].uri", HR_SYNC_SERVICE::url);
     }
 
     @AfterAll
@@ -54,6 +56,7 @@ class GatewayRoutingTest {
         ORDER_SERVICE.close();
         PAYMENT_SERVICE.close();
         HR_SERVICE.close();
+        HR_SYNC_SERVICE.close();
     }
 
     @Test
@@ -173,6 +176,22 @@ class GatewayRoutingTest {
                 .expectBody()
                 .jsonPath("$.service").isEqualTo("hr")
                 .jsonPath("$.body").isEqualTo("{\"name\":\"Finance\"}");
+    }
+
+    @Test
+    void sync_shouldGoToHrSyncService() {
+        client.post().uri("/api/sync/import")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.service").isEqualTo("hr-sync")
+                .jsonPath("$.method").isEqualTo("POST")
+                .jsonPath("$.path").isEqualTo("/api/sync/import");
+        client.get().uri("/api/sync/logs/7")
+                .exchange()
+                .expectBody()
+                .jsonPath("$.service").isEqualTo("hr-sync")
+                .jsonPath("$.path").isEqualTo("/api/sync/logs/7");
     }
 
     @Test
