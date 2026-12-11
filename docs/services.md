@@ -10,19 +10,25 @@ flowchart LR
     gateway -- "/api/cart/**<br/>/api/orders/**" --> order["order-service :8083"]
     gateway -- "/api/payments/**" --> payment["payment-service :8084"]
     gateway -- "/api/hr/**" --> hr["hr-service :8086"]
+    gateway -- "/api/sync/**" --> sync["hr-sync-service :8087"]
     auth -. registers .-> eureka["discovery-server :8761<br/>Eureka"]
     product -. registers .-> eureka
     order -. registers .-> eureka
     payment -. registers .-> eureka
     hr -. registers .-> eureka
+    sync -. registers .-> eureka
     gateway -. registers, finds the services .-> eureka
     order -- "Feign + circuit breaker: /internal/products<br/>/internal/stock/**" --> product
     payment -- "Feign + circuit breaker: /internal/orders/**" --> order
+    sync -- "Feign + circuit breaker: /internal/employees/**" --> hr
+    sync -- "OData v2 + circuit breaker" --> sap[(SAP SuccessFactors)]
     auth --> authdb[(auth_db)]
     product --> productdb[(product_db)]
     order --> orderdb[(order_db)]
     payment --> paymentdb[(payment_db)]
     hr --> hrdb[(hr_db)]
+    sync --> syncdb[(hr_sync_db)]
+    sync --> redis[(Redis)]
 ```
 
 | Service | Port | Role |
@@ -33,7 +39,8 @@ flowchart LR
 | [order-service](../services/order-service) | 8083 | Cart and orders: `/api/cart` and `/api/orders` (stock checks, price copied at purchase time, cancellation). The stock is reserved in product-service, and given back when an order is cancelled or left unpaid for 30 minutes |
 | [payment-service](../services/payment-service) | 8084 | `/api/payments` pays a `PENDING` order with a simulated card; a success sets the order to `PAID` in order-service |
 | [hr-service](../services/hr-service) | 8086 | HR module, in progress: departments, positions, employees and their contracts, leave requests and balances, attendance, payslips, onboarding and offboarding checklists in `hr_db`; an employee reads their own record, payslips and tasks, asks for leaves and checks in and out, a `MANAGER` reads their team, its days and tasks, decides on its leaves and ticks its tasks, `HR_ADMIN` everything. Publishes `leave.approved`, `payroll.generated`, `employee.created` and `employee.terminated` through an outbox to RabbitMQ |
-| [api-gateway](../services/api-gateway) | 8090 | Single entry point: `/api/auth/**` to auth-service, `/api/products/**` and `/api/categories/**` to product-service, `/api/cart/**` and `/api/orders/**` to order-service, `/api/payments/**` to payment-service, `/api/hr/**` to hr-service (`lb://...`, found through Eureka); any other path gets a **404** |
+| [hr-sync-service](../services/hr-sync-service) | 8087 | Synchronization with SAP SuccessFactors ([sap-integration.md](sap-integration.md)): imports the employees of SAP into hr-service every night or on demand (`POST /api/sync/import`), creates in SAP the employees hired in hr-service (`employee.created`), and keeps a log of each run in `hr_sync_db` (`GET /api/sync/logs`). `HR_ADMIN` only. Profile `mock` (WireMock) by default, `sap` for a real tenant |
+| [api-gateway](../services/api-gateway) | 8090 | Single entry point: `/api/auth/**` to auth-service, `/api/products/**` and `/api/categories/**` to product-service, `/api/cart/**` and `/api/orders/**` to order-service, `/api/payments/**` to payment-service, `/api/hr/**` to hr-service, `/api/sync/**` to hr-sync-service (`lb://...`, found through Eureka); any other path gets a **404** |
 
 - **Same tokens everywhere:** auth-service signs the JWTs with its RSA private key (RS256), and a token from `/api/auth/login` works on every service, which checks it with the public key. product-service, order-service and payment-service check them the same way, without a database call: only an `ADMIN` token can write the catalog, and the email of the token picks the cart, orders and payments. auth-service needs `JWT_PRIVATE_KEY`, the others `JWT_PUBLIC_KEY`: none has a default.
 - **A database per service:** auth-service owns `users` in `auth_db`, product-service `categories` and `products` in `product_db`, order-service `carts` and `orders` in `order_db`, payment-service `payments` in `payment_db`. No service reads the tables of another one, and there is no foreign key between databases: a cart line or an order keeps the `productId`, a cart, an order or a payment keeps the email of the token.
