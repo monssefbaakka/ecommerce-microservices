@@ -9,8 +9,6 @@ import io.github.resilience4j.retry.RetryConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
@@ -41,11 +39,9 @@ class SapClientTest {
     void setUp() {
         clock.setTo("2026-12-11T08:00:00");
         SapProperties properties = new SapProperties(sap.baseUrl(), "ACME", "client-1", "sfapi", "cHJpdmF0ZS1rZXk=", 2,
-                Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofMinutes(5));
-        RestClient http = RestClient.builder()
-                .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(HttpClientSettings.defaults()
-                        .withTimeouts(properties.connectTimeout(), properties.readTimeout())))
-                .build();
+                Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofMinutes(5),
+                new SapProperties.Hire("ACME_MA", "HIRNEW", "B"));
+        RestClient http = RestClient.builder().requestFactory(SapConfig.requestFactory(properties)).build();
         SapCalls calls = new SapCalls(
                 CircuitBreaker.of("sap", CircuitBreakerConfig.custom().slidingWindowSize(100).minimumNumberOfCalls(100).build()),
                 Retry.of("sap", RetryConfig.custom().maxAttempts(3).waitDuration(Duration.ofMillis(1))
@@ -208,6 +204,64 @@ class SapClientTest {
         sap.stubFor(get(urlPathEqualTo("/odata/v2/FOJobCode")).willReturn(okJson(page("[]", null))));
 
         assertThat(client.jobTitle("NOPE")).isEmpty();
+    }
+
+    @Test
+    void userExists_shouldBeTrue_whenSapHasTheUser() {
+        sap.stubFor(get(urlPathEqualTo("/odata/v2/User('E002')"))
+                .willReturn(okJson("{\"d\":{\"userId\":\"E002\"}}")));
+
+        assertThat(client.userExists("E002")).isTrue();
+        sap.verify(getRequestedFor(urlPathEqualTo("/odata/v2/User('E002')")).withQueryParam("$select", equalTo("userId")));
+    }
+
+    @Test
+    void userExists_shouldBeFalse_onA404_withoutSendingAgain() {
+        sap.stubFor(get(urlPathEqualTo("/odata/v2/User('E009')")).willReturn(notFound()));
+
+        assertThat(client.userExists("E009")).isFalse();
+        sap.verify(1, getRequestedFor(urlPathEqualTo("/odata/v2/User('E009')")));
+    }
+
+    @Test
+    void upsert_shouldPostTheEntitiesInTheirOrder() {
+        sap.stubFor(post(urlPathEqualTo("/odata/v2/upsert")).willReturn(okJson("""
+                {"d":[{"key":"User/userId=E002","status":"OK","editStatus":"INSERTED","httpCode":201},
+                      {"key":"PerPerson/personIdExternal=E002","status":"OK","editStatus":"INSERTED","httpCode":201}]}
+                """)));
+
+        client.upsert(List.of(
+                java.util.Map.of("__metadata", java.util.Map.of("uri", "User('E002')"), "userId", "E002"),
+                java.util.Map.of("__metadata", java.util.Map.of("uri", "PerPerson('E002')"), "personIdExternal", "E002")));
+
+        sap.verify(postRequestedFor(urlPathEqualTo("/odata/v2/upsert"))
+                .withQueryParam("$format", equalTo("json"))
+                .withHeader("Authorization", equalTo("Bearer token-1"))
+                .withRequestBody(equalToJson("""
+                        [{"__metadata":{"uri":"User('E002')"},"userId":"E002"},
+                         {"__metadata":{"uri":"PerPerson('E002')"},"personIdExternal":"E002"}]
+                        """)));
+    }
+
+    @Test
+    void upsert_shouldBeRejected_whenAnEntityIsInError_evenWithA200() {
+        sap.stubFor(post(urlPathEqualTo("/odata/v2/upsert")).willReturn(okJson("""
+                {"d":[{"key":"User/userId=E002","status":"OK"},
+                      {"key":"EmpJob/userId=E002","status":"ERROR","message":"Invalid department FIN2","httpCode":500}]}
+                """)));
+
+        assertThatThrownBy(() -> client.upsert(List.of(java.util.Map.of("userId", "E002"))))
+                .isInstanceOf(SapRejectedException.class)
+                .hasMessage("Upsert refused by SAP: EmpJob/userId=E002: Invalid department FIN2");
+    }
+
+    @Test
+    void upsert_shouldBeRejected_whenTheAnswerHasNoStatus() {
+        sap.stubFor(post(urlPathEqualTo("/odata/v2/upsert")).willReturn(okJson("{\"d\":[]}")));
+
+        assertThatThrownBy(() -> client.upsert(List.of(java.util.Map.of("userId", "E002"))))
+                .isInstanceOf(SapRejectedException.class)
+                .hasMessageContaining("no status in the answer");
     }
 
     @Test
