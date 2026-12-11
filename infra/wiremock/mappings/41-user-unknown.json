@@ -6,6 +6,9 @@
   },
   "response": {
     "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
     "jsonBody": {
       "error": {
         "code": "COE_GENERAL_NOT_FOUND",
