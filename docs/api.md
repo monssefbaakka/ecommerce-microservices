@@ -2,7 +2,7 @@
 
 Every URL below goes through the gateway (`http://localhost:8090` locally, the public domain on the server).
 Each service also serves its own Swagger UI: auth-service on `:8081`, product-service on `:8082`, order-service on
-`:8083`, payment-service on `:8084`, hr-service on `:8086` (`/swagger-ui.html`). Ready-to-run requests: [requests.http](requests.http).
+`:8083`, payment-service on `:8084`, hr-service on `:8086`, hr-sync-service on `:8087` (`/swagger-ui.html`). Ready-to-run requests: [requests.http](requests.http).
 
 ## Auth
 
@@ -38,8 +38,8 @@ calling auth-service, so a password cannot be tried in a loop. Every answer of `
 | Variable | Role | Default |
 |---|---|---|
 | `JWT_PRIVATE_KEY` | auth-service: RSA private key, 2048 bits at least, PKCS#8, one line of Base64 (DER) or PEM | none: the service stops at startup without it |
-| `JWT_PUBLIC_KEY` | product-, order- and payment-service: its public half, X.509, one line of Base64 (DER) or PEM | none |
-| `SERVICE_TOKEN_SECRET` | product-, order- and payment-service: key of the `SERVICE` tokens of `/internal/**`, Base64, 256 bits at least | none |
+| `JWT_PUBLIC_KEY` | the other services: its public half, X.509, one line of Base64 (DER) or PEM | none |
+| `SERVICE_TOKEN_SECRET` | product-, order-, payment-, hr- and hr-sync-service: key of the `SERVICE` tokens of `/internal/**`, Base64, 256 bits at least | none |
 | `JWT_EXPIRATION` | Lifetime of the token (`30m`, `1h`, `1d`...) | `1h` |
 
 > The services have no default key. Only the local Docker Compose file sets dev-only keys, public on GitHub, so
@@ -410,16 +410,45 @@ does a `MANAGER` tick their own (**403**). A manager outside the employee's team
 deleted, and the onboarding tasks left undone stay as they are when the employee leaves.
 
 Both changes publish an event through the outbox, with what the readers need to know who the employee is (no salary,
-phone nor dependents). notification-service sends a welcome email and, on the departure, the last day:
+phone nor dependents). notification-service sends a welcome email and, on the departure, the last day;
+hr-sync-service creates a new hire in SAP SuccessFactors:
 
 | Event | Payload |
 |---|---|
-| `employee.created` | `eventVersion`, `employeeId`, `employeeNumber`, `employeeEmail`, `employeeFirstName`, `employeeLastName`, `hireDate`, `positionId`, `positionTitle`, `departmentId`, `departmentName`, `managerId` (null at the top) |
+| `employee.created` | `eventVersion`, `employeeId`, `employeeNumber`, `employeeEmail`, `employeeFirstName`, `employeeLastName`, `hireDate`, `positionId`, `positionTitle`, `departmentId`, `departmentCode`, `departmentName`, `managerId` and `managerEmployeeNumber` (null at the top) |
 | `employee.terminated` | `eventVersion`, `employeeId`, `employeeNumber`, `employeeEmail`, `employeeFirstName`, `employeeLastName`, `terminationDate` |
 
 `eventVersion` is 1. A field may be added without changing it; renaming or removing a field, or changing what it
 means, makes version 2. A reader checks it: notification-service sends an event of a version it does not know to its
 dead letter queue rather than a wrong email.
+
+## HR sync
+
+hr-sync-service: the synchronization with SAP SuccessFactors, described in [sap-integration.md](sap-integration.md).
+`HR_ADMIN` only: any other role gets **403**.
+
+| Method | URL | Description | Codes |
+|---|---|---|---|
+| POST | /api/sync/import | Starts an import of the employees of SAP, in the background. The answer is its log line, `RUNNING`, also in `Location` | 202, 409 (an import is running) |
+| GET | /api/sync/logs | The synchronizations, most recent first: `direction` (`SAP_TO_HR`, `HR_TO_SAP`), `status` (`RUNNING`, `SUCCESS`, `PARTIAL`, `FAILED`), `page`, `size` (20), `sort` | 200, 400 |
+| GET | /api/sync/logs/{id} | One synchronization, with each employee that failed and why | 200, 404 |
+
+A line counts what happened to each employee read: `created`, `updated`, `unchanged`, `terminated`, `skipped`,
+`failed`. `trigger` is `SCHEDULED` (the night import), `MANUAL` (`triggeredBy`: the email of the `HR_ADMIN`) or
+`EVENT` (a new hire of hr-service, `triggeredBy`: their number). `PARTIAL`: some employees failed; `FAILED`: SAP or
+hr-service could not be reached, `message` says which.
+
+```json
+{ "id": 7, "direction": "SAP_TO_HR", "trigger": "MANUAL", "triggeredBy": "hr.admin@example.com",
+  "status": "PARTIAL", "startedAt": "2026-12-11T09:14:02Z", "finishedAt": "2026-12-11T09:14:05Z",
+  "read": 6, "created": 4, "updated": 0, "unchanged": 0, "terminated": 0, "skipped": 1, "failed": 1,
+  "message": null,
+  "errors": [ { "employeeNumber": "E1006", "message": "Employee E1006 has no email (User.email) in SAP" } ] }
+```
+
+hr-sync-service writes to hr-service through `PUT /internal/employees/{employeeNumber}` (`SERVICE` token, not routed
+by the gateway): creates or updates the employee of that number and answers `CREATED`, `UPDATED`, `UNCHANGED`,
+`TERMINATED` or `SKIPPED`.
 
 ## Errors
 
