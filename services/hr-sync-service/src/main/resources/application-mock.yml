@@ -1,0 +1,9 @@
+# Profile mock, the default: SAP SuccessFactors is the WireMock container of Docker Compose, which answers with the
+# stubs of infra/wiremock (a few employees, departments and job codes, two pages). Nothing leaves the machine.
+sap:
+  base-url: ${SAP_BASE_URL:http://localhost:8089}
+  # Fake credentials: WireMock checks they are sent, not what they are
+  company-id: MOCKCOMPANY
+  client-id: mock-client-id
+  user-id: sfapi
+  private-key: bW9jay1wcml2YXRlLWtleQ==
