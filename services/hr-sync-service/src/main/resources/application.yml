@@ -24,6 +24,24 @@ spring:
       timeout: 1s                       # Redis down costs a second per name, then SAP is asked
   cache:
     type: redis
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ecommerce}
+    password: ${RABBITMQ_PASSWORD:ecommerce}
+    connection-timeout: 3s
+    listener:
+      simple:
+        # A failing event is tried 5 times (1 s, 2 s, 4 s, 8 s in between), then goes to the dead letter queue.
+        # Each attempt waits for the retries of SAP itself (sap in resilience4j)
+        default-requeue-rejected: false
+        observation-enabled: true       # the trace of the request that created the employee goes on here
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+          max-retries: 4
   cloud:
     loadbalancer:
       cache:
@@ -182,6 +200,9 @@ management:
       percentiles-histogram:
         http.server.requests: true
   health:
+    rabbit:
+      # Without the broker the new hires wait in hr-service's outbox, imports still work: not a reason to be DOWN
+      enabled: false
     redis:
       # Redis only holds a cache: without it the names are read from SAP. Not a reason to be DOWN in Eureka
       enabled: false
