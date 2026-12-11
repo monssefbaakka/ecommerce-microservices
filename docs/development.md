@@ -24,6 +24,9 @@ docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
 | `ecommerce-order-service` | `http://localhost:8083` | Cart and orders |
 | `ecommerce-payment-service` | `http://localhost:8084` | Payments |
 | `ecommerce-hr-service` | `http://localhost:8086` | HR module (in progress) |
+| `ecommerce-hr-sync-service` | `http://localhost:8087` | Sync with SAP SuccessFactors, see [sap-integration.md](sap-integration.md) |
+| `ecommerce-wiremock` | `http://localhost:8089` | The SAP SuccessFactors of the `mock` profile (`/__admin/requests`: what hr-sync-service sent it) |
+| `ecommerce-redis` | - | Cache of hr-sync-service, not published |
 | `ecommerce-discovery-server` | `http://localhost:8761` | Eureka dashboard |
 | `ecommerce-postgres` | `localhost:5432` | PostgreSQL |
 | `ecommerce-grafana` | `http://localhost:3001` | Dashboards (`admin` / `admin` in dev), see [observability.md](observability.md) |
@@ -39,6 +42,7 @@ The containers do not share one network. Each joins only the ones it needs:
 | `ecommerce-backend` | Eureka, the gateway and the four services, Prometheus and Zipkin | They find each other through Eureka and call each other (gateway routes, Feign clients); Prometheus reads their metrics, Zipkin receives their spans |
 | `ecommerce-database` | PostgreSQL and the four services | Only the containers that own a database reach PostgreSQL |
 | `ecommerce-edge` | the gateway and the frontend (and Caddy on the server) | The public side: the frontend reaches the gateway, nothing behind it |
+| `ecommerce-cache` | Redis and hr-sync-service | Only its client reaches Redis |
 | `ecommerce-monitoring` | Grafana, Prometheus and Zipkin | Grafana queries the other two, and reaches no service, Eureka or PostgreSQL |
 
 The gateway, the public entry point, and Eureka cannot even resolve the `postgres` host name: `docker exec ecommerce-api-gateway wget -qO- -T 2 http://postgres:5432` answers `bad address`. The published ports (`8090`, `5432`...) are not affected: the host still reaches every container.
