@@ -1,0 +1,25 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/odata/v2/FOJobCode",
+    "queryParameters": {
+      "$filter": {
+        "equalTo": "externalCode eq 'CEO'"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "d": {
+        "results": [
+          {
+            "externalCode": "CEO",
+            "name": "Directeur général"
+          }
+        ]
+      }
+    }
+  }
+}

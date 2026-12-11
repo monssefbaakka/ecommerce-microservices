@@ -1,0 +1,15 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/odata/v2/User\\('E100[1-6]'\\)"
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "d": {
+        "userId": "known"
+      }
+    }
+  }
+}

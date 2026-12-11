@@ -1,0 +1,19 @@
+{
+  "priority": 10,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/odata/v2/User\\('.*'\\)"
+  },
+  "response": {
+    "status": 404,
+    "jsonBody": {
+      "error": {
+        "code": "COE_GENERAL_NOT_FOUND",
+        "message": {
+          "lang": "en-US",
+          "value": "User not found"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/odata/v2/FOJobCode",
+    "queryParameters": {
+      "$filter": {
+        "equalTo": "externalCode eq 'FINMGR'"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "d": {
+        "results": [
+          {
+            "externalCode": "FINMGR",
+            "name": "Responsable financier"
+          }
+        ]
+      }
+    }
+  }
+}

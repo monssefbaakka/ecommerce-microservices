@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "urlPath": "/odata/v2/upsert",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer mock-access-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "d": [
+        {
+          "key": "upsert",
+          "status": "OK",
+          "editStatus": "UPSERTED",
+          "message": null,
+          "httpCode": 200
+        }
+      ]
+    }
+  }
+}

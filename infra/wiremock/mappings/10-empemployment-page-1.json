@@ -1,0 +1,27 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/odata/v2/EmpEmployment",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer mock-access-token"
+      }
+    },
+    "queryParameters": {
+      "$skiptoken": {
+        "absent": true
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "transformers": [
+      "response-template"
+    ],
+    "body": "{\"d\": {\"results\": [{\"__metadata\": {\"uri\": \"https://api.successfactors.example/odata/v2/EmpEmployment(personIdExternal='E1001',userId='E1001')\", \"type\": \"SFOData.EmpEmployment\"}, \"userId\": \"E1001\", \"startDate\": \"/Date(1546819200000)/\", \"endDate\": null, \"userNav\": {\"email\": \"youssef.elamrani@example.com\"}, \"personNav\": {\"personalInfoNav\": {\"results\": [{\"firstName\": \"Youssef\", \"lastName\": \"El Amrani\"}]}}, \"jobInfoNav\": {\"results\": [{\"department\": \"DIR\", \"jobCode\": \"CEO\", \"managerId\": \"NO_MANAGER\"}]}}, {\"__metadata\": {\"uri\": \"https://api.successfactors.example/odata/v2/EmpEmployment(personIdExternal='E1002',userId='E1002')\", \"type\": \"SFOData.EmpEmployment\"}, \"userId\": \"E1002\", \"startDate\": \"/Date(1583107200000)/\", \"endDate\": null, \"userNav\": {\"email\": \"salma.idrissi@example.com\"}, \"personNav\": {\"personalInfoNav\": {\"results\": [{\"firstName\": \"Salma\", \"lastName\": \"Idrissi\"}]}}, \"jobInfoNav\": {\"results\": [{\"department\": \"FIN\", \"jobCode\": \"FINMGR\", \"managerId\": \"E1001\"}]}}, {\"__metadata\": {\"uri\": \"https://api.successfactors.example/odata/v2/EmpEmployment(personIdExternal='E1003',userId='E1003')\", \"type\": \"SFOData.EmpEmployment\"}, \"userId\": \"E1003\", \"startDate\": \"/Date(1630454400000)/\", \"endDate\": null, \"userNav\": {\"email\": \"karim.benjelloun@example.com\"}, \"personNav\": {\"personalInfoNav\": {\"results\": [{\"firstName\": \"Karim\", \"lastName\": \"Benjelloun\"}]}}, \"jobInfoNav\": {\"results\": [{\"department\": \"FIN\", \"jobCode\": \"ACC\", \"managerId\": \"E1002\"}]}}], \"__next\": \"{{request.baseUrl}}/odata/v2/EmpEmployment?$format=json&$skiptoken=page2\"}}"
+  }
+}

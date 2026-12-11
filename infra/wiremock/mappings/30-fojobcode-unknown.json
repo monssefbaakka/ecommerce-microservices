@@ -1,0 +1,15 @@
+{
+  "priority": 10,
+  "request": {
+    "method": "GET",
+    "urlPath": "/odata/v2/FOJobCode"
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "d": {
+        "results": []
+      }
+    }
+  }
+}

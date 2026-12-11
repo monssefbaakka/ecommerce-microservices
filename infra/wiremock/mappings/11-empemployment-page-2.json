@@ -1,0 +1,119 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/odata/v2/EmpEmployment",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer mock-access-token"
+      }
+    },
+    "queryParameters": {
+      "$skiptoken": {
+        "equalTo": "page2"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "d": {
+        "results": [
+          {
+            "__metadata": {
+              "uri": "https://api.successfactors.example/odata/v2/EmpEmployment(personIdExternal='E1004',userId='E1004')",
+              "type": "SFOData.EmpEmployment"
+            },
+            "userId": "E1004",
+            "startDate": "/Date(1644796800000)/",
+            "endDate": null,
+            "userNav": {
+              "email": "nadia.alaoui@example.com"
+            },
+            "personNav": {
+              "personalInfoNav": {
+                "results": [
+                  {
+                    "firstName": "Nadia",
+                    "lastName": "Alaoui"
+                  }
+                ]
+              }
+            },
+            "jobInfoNav": {
+              "results": [
+                {
+                  "department": "IT",
+                  "jobCode": "DEV",
+                  "managerId": "E1001"
+                }
+              ]
+            }
+          },
+          {
+            "__metadata": {
+              "uri": "https://api.successfactors.example/odata/v2/EmpEmployment(personIdExternal='E1005',userId='E1005')",
+              "type": "SFOData.EmpEmployment"
+            },
+            "userId": "E1005",
+            "startDate": "/Date(1620000000000)/",
+            "endDate": "/Date(1795996800000)/",
+            "userNav": {
+              "email": "omar.tazi@example.com"
+            },
+            "personNav": {
+              "personalInfoNav": {
+                "results": [
+                  {
+                    "firstName": "Omar",
+                    "lastName": "Tazi"
+                  }
+                ]
+              }
+            },
+            "jobInfoNav": {
+              "results": [
+                {
+                  "department": "IT",
+                  "jobCode": "DEV",
+                  "managerId": "E1004"
+                }
+              ]
+            }
+          },
+          {
+            "__metadata": {
+              "uri": "https://api.successfactors.example/odata/v2/EmpEmployment(personIdExternal='E1006',userId='E1006')",
+              "type": "SFOData.EmpEmployment"
+            },
+            "userId": "E1006",
+            "startDate": "/Date(1796083200000)/",
+            "endDate": null,
+            "userNav": {
+              "email": null
+            },
+            "personNav": {
+              "personalInfoNav": {
+                "results": [
+                  {
+                    "firstName": "Hind",
+                    "lastName": "Chraibi"
+                  }
+                ]
+              }
+            },
+            "jobInfoNav": {
+              "results": [
+                {
+                  "department": "FIN",
+                  "jobCode": "ACC",
+                  "managerId": "E1002"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

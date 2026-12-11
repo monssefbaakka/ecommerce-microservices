@@ -1,0 +1,25 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/odata/v2/FODepartment",
+    "queryParameters": {
+      "$filter": {
+        "equalTo": "externalCode eq 'FIN'"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "d": {
+        "results": [
+          {
+            "externalCode": "FIN",
+            "name": "Finance"
+          }
+        ]
+      }
+    }
+  }
+}
