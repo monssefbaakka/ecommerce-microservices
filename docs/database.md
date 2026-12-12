@@ -1,7 +1,7 @@
 # Database schema
 
 One PostgreSQL server, one database per service, each owned by the role of its service (`auth_service`,
-`product_service`, `order_service`, `payment_service`, `notification_service`, `hr_service`). A role can only connect to its own database: no service can
+`product_service`, `order_service`, `payment_service`, `notification_service`, `hr_service`, `hr_sync_service`). A role can only connect to its own database: no service can
 read another one's tables. The superuser (`ecommerce`) is used by no service. There is no foreign key between two databases: a row keeps the `user_email`, `product_id` or `order_id` it refers to, and the owner
 is asked over HTTP when the current value matters (price, stock, order status).
 
@@ -261,6 +261,46 @@ leave, with the label and the due date copied from the configuration of that mom
 A task is ticked and unticked, never deleted; a `CHECK` keeps who ticked it and when set exactly while it is done.
 `outbox_events` also carries `employee.created` and `employee.terminated`.
 
+```mermaid
+erDiagram
+    SYNC_LOG ||--o{ SYNC_LOG_ERRORS : "failed employees"
+    SYNC_LOG {
+        bigint id PK
+        varchar direction "SAP_TO_HR or HR_TO_SAP"
+        varchar trigger_type "SCHEDULED, MANUAL or EVENT"
+        varchar triggered_by "email of the HR_ADMIN, or employee number"
+        varchar status "RUNNING, SUCCESS, PARTIAL or FAILED"
+        timestamp started_at
+        timestamp finished_at "set exactly once not RUNNING"
+        int read_count
+        int created_count
+        int updated_count
+        int unchanged_count
+        int terminated_count
+        int skipped_count
+        int failed_count
+        varchar message "why it FAILED"
+    }
+    SYNC_LOG_ERRORS {
+        bigint sync_log_id PK, FK
+        int position PK
+        varchar employee_number
+        varchar message
+    }
+    PROCESSED_EVENTS {
+        uuid event_id PK
+        timestamp processed_at
+    }
+```
+
+`hr_sync_db`, owned by hr-sync-service, which keeps no employee: they are in SAP and in hr-service. `sync_log` has
+one line per synchronization with SAP SuccessFactors, an import (`SAP_TO_HR`) or a new hire sent to SAP
+(`HR_TO_SAP`), with what happened to the employees it read and, in `sync_log_errors`, each one that failed and why,
+in order. A partial unique index on `direction` where `status = 'RUNNING'` and `direction = 'SAP_TO_HR'` allows one
+running import at a time, whatever the number of instances: starting a second one breaks it (**409**). An import
+left `RUNNING` by an instance that died is set `FAILED` after 2 hours. `processed_events` holds the ids of the
+`employee.created` events already handled, as in product_db and order_db.
+
 ## Migrations
 
 The tables are created by [Flyway](https://documentation.red-gate.com/flyway), not by Hibernate. Each service that
@@ -273,6 +313,7 @@ owns a database has its scripts in `src/main/resources/db/migration`, run in ord
 | order-service | `order_db` | `V1` carts, `V2` orders, `V3` indexes on `orders.user_email` and `order_items.order_id`, `V4` partial index on `orders.created_at` for the `PENDING` orders (expiry job) |
 | payment-service | `payment_db` | `V1` payments, `V2` index on `payments.user_email` |
 | hr-service | `hr_db` | `V1` departments, `V2` positions, `V3` employees, `V4` contracts, `V5` outbox, `V6` leave types (and the usual ones), `V7` leave balances, `V8` leave requests and their days per year, `V9` attendances, `V10` dependents of the employees, `V11` payslips, `V12` onboarding tasks |
+| hr-sync-service | `hr_sync_db` | `V1` sync log and its errors, `V2` processed events |
 
 Flyway records each script it ran, with a checksum, in the `flyway_schema_history` table of that database, and
 never runs it again. Hibernate only checks the result (`ddl-auto: validate`): if an entity has a column that no

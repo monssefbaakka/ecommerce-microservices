@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/oauth/idp",
+    "bodyPatterns": [
+      {
+        "contains": "client_id="
+      },
+      {
+        "contains": "private_key="
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/plain"
+    },
+    "body": "UEhOaGJXdzZRWE56WlhKMGFXOXVQZz09"
+  }
+}

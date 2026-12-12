@@ -30,10 +30,16 @@ flowchart LR
             order["order-service :8083"]
             payment["payment-service :8084"]
             hr["hr-service :8086"]
+            sync["hr-sync-service :8087"]
+            wiremock["wiremock :8080<br/>SAP of the mock profile"]
+        end
+
+        subgraph cache["network: cache"]
+            redis[("Redis 7")]
         end
 
         subgraph database["network: database"]
-            postgres[("PostgreSQL 16<br/>auth_db, product_db, order_db,<br/>payment_db, notification_db, hr_db")]
+            postgres[("PostgreSQL 16<br/>auth_db, product_db, order_db,<br/>payment_db, notification_db, hr_db,<br/>hr_sync_db")]
         end
     end
 
@@ -44,13 +50,20 @@ flowchart LR
     gateway -- "/api/products/**, /api/categories/**" --> product
     gateway -- "/api/cart/**, /api/orders/**" --> order
     gateway -- "/api/payments/**" --> payment
+    gateway -- "/api/hr/**" --> hr
+    gateway -- "/api/sync/**" --> sync
     gateway -. "where is each service?" .-> eureka
     order -- "Feign: /internal/products, /internal/stock/**" --> product
     payment -- "Feign: /internal/orders/**" --> order
+    sync -- "Feign: /internal/employees/**" --> hr
+    sync -- "OData v2" --> wiremock
+    sync --> redis
     auth --> postgres
     product --> postgres
     order --> postgres
     payment --> postgres
+    hr --> postgres
+    sync --> postgres
 ```
 
 Every service also registers itself in Eureka and sends it its health; those arrows are left out to keep the
@@ -68,6 +81,9 @@ picture readable.
 | product-service | `ecommerce-product-service` | backend, database | - | Categories, products, stock |
 | order-service | `ecommerce-order-service` | backend, database | - | Carts and orders |
 | payment-service | `ecommerce-payment-service` | backend, database | - | Simulated card payments |
+| hr-sync-service | `ecommerce-hr-sync-service` | backend, database, messaging, cache | - | Synchronization with SAP SuccessFactors ([sap-integration.md](sap-integration.md)) |
+| redis | `redis:7-alpine` | cache | - | Names of the SAP departments and job codes for hr-sync-service, 1 h; 48 MB, nothing on disk |
+| wiremock | `wiremock/wiremock:3.13.2` | backend | - | The SAP SuccessFactors of the `mock` profile, from `infra/wiremock` |
 | postgres | `postgres:16-alpine` | database | - | One instance, one database and one role per service, created by `infra/postgres/init-databases.sql` |
 | zipkin | `openzipkin/zipkin:3.6` | backend, monitoring | `127.0.0.1:9411` (through an SSH tunnel) | Receives the spans of the gateway and the services; keeps the last 100 000 in memory |
 | prometheus | `prom/prometheus:v3.15.1` | backend, monitoring | `127.0.0.1:9090` (through an SSH tunnel) | Scrapes `/actuator/prometheus` every 15 s, services found through Eureka; 15 days of history |
@@ -75,13 +91,14 @@ picture readable.
 
 ### Networks
 
-The four Docker networks split who can reach whom, independently of the published ports:
+The Docker networks split who can reach whom, independently of the published ports:
 
 - **edge**: Caddy, the frontend and the gateway. From the public side, nothing behind the gateway can even be
   resolved: a bug in nginx or Caddy cannot reach a service, Eureka or PostgreSQL directly.
 - **backend**: the gateway, Eureka and the services. Calls between services stay here.
-- **database**: PostgreSQL and the four services that own a database. The gateway and Eureka are not on
+- **database**: PostgreSQL and the services that own a database. The gateway and Eureka are not on
   it.
+- **cache**: Redis and hr-sync-service, its only client.
 - **monitoring**: Grafana, Prometheus and Zipkin. Prometheus and Zipkin are also on backend, to scrape the
   applications and receive their spans; Grafana is only here, it reaches no service, Eureka or PostgreSQL.
 
@@ -97,7 +114,8 @@ CI fails if any port other than Caddy's is published on every interface.
 | `product_db` | product-service | `categories`, `products` |
 | `order_db` | order-service | `carts`, `cart_items`, `orders`, `order_items` |
 | `payment_db` | payment-service | `payments` |
-| `hr_db` | hr-service | none yet: the HR tables come with the HR features |
+| `hr_db` | hr-service | departments, positions, employees and everything HR ([database.md](database.md)) |
+| `hr_sync_db` | hr-sync-service | `sync_log`, `sync_log_errors`, `processed_events` |
 
 No service reads another one's tables and there is no foreign key between databases. A row keeps the
 `productId`, `orderId` or user email it refers to, and the owner is asked over HTTP when the current value

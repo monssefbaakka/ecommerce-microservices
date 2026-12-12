@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/oauth/token",
+    "bodyPatterns": [
+      {
+        "contains": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Asaml2-bearer"
+      },
+      {
+        "contains": "assertion="
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "access_token": "mock-access-token",
+      "token_type": "Bearer",
+      "expires_in": 86400
+    }
+  }
+}

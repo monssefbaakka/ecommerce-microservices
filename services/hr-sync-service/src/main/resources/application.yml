@@ -1,0 +1,242 @@
+spring:
+  application:
+    name: hr-sync-service               # also the name it registers under in Eureka
+  profiles:
+    # mock: SAP SuccessFactors is the WireMock container (application-mock.yml). sap: a real tenant
+    # (application-sap.yml), with SPRING_PROFILES_ACTIVE=sap and the SAP_* variables
+    default: mock
+  datasource:
+    # Its own database: only the sync log. The employees live in hr-service, which it calls over HTTP
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hr_sync_db}
+    username: ${DB_USER:hr_sync_service}
+    password: ${DB_PASSWORD:hr_sync_service}
+  jpa:
+    hibernate:
+      # Flyway owns the schema: Hibernate only checks that every entity has its table and columns,
+      # and stops the startup otherwise (a migration forgotten next to an entity change)
+      ddl-auto: validate
+    open-in-view: false
+  data:
+    redis:
+      # The cache of the reference data of SAP (CacheConfig): shared by the instances
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s                       # Redis down costs a second per name, then SAP is asked
+  cache:
+    type: redis
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ecommerce}
+    password: ${RABBITMQ_PASSWORD:ecommerce}
+    connection-timeout: 3s
+    listener:
+      simple:
+        # A failing event is tried 5 times (1 s, 2 s, 4 s, 8 s in between), then goes to the dead letter queue.
+        # Each attempt waits for the retries of SAP itself (sap in resilience4j)
+        default-requeue-rejected: false
+        observation-enabled: true       # the trace of the request that created the employee goes on here
+        retry:
+          enabled: true
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+          max-retries: 4
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s                         # how long the instances of a service are kept (default 35 s)
+    openfeign:
+      client:
+        config:
+          # Every Feign client of the service. The defaults (10 s to connect, 60 s to read) would hold an
+          # import for a minute on each employee when hr-service hangs
+          default:
+            connect-timeout: ${FEIGN_CONNECT_TIMEOUT:2000}   # ms
+            read-timeout: ${FEIGN_READ_TIMEOUT:5000}         # ms
+            # Method, URL, status and time of each call; never the headers, so never the SERVICE token
+            logger-level: basic
+
+sync:
+  import:
+    # The nightly import of the employees of SAP (Spring cron: second minute hour day month weekday, Casablanca
+    # time). "-" turns it off; POST /api/sync/import starts one by hand
+    cron: ${SYNC_IMPORT_CRON:0 0 2 * * *}
+    # An import still RUNNING after this long was stopped with its instance: marked FAILED, the next one can start
+    abandon-after: 2h
+
+# SAP SuccessFactors: the address and the credentials come from the profile (mock or sap)
+sap:
+  page-size: 100                        # employments per page of the import (SuccessFactors allows up to 1000)
+  connect-timeout: 5s
+  read-timeout: 30s                     # a page of 100 employments with their navigations takes a few seconds
+  token-renew-before: 5m                # the token (24 h) is renewed 5 minutes before it expires
+  reference-cache-ttl: 1h               # how long a department or job code name stays in Redis
+
+# No address for hr-service: its Feign client is resolved by name through Eureka.
+# A fixed address (no Eureka) can be set with spring.cloud.openfeign.client.config.hr-service.url
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      # Every call to hr-service, counted once after its retries. Once half of the last calls failed or were slow,
+      # it opens: the import stops at once with a 503 on the next employees instead of waiting for the timeouts
+      hr-service:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10                     # judged on the last 10 calls...
+        minimum-number-of-calls: 5                  # ...once there are at least 5
+        failure-rate-threshold: 50                  # % of failed calls that opens it
+        slow-call-duration-threshold: 3s            # a call slower than this counts as slow...
+        slow-call-rate-threshold: 50                # ...and half of them slow opens it too
+        wait-duration-in-open-state: 10s            # then lets a few calls through to test hr-service
+        permitted-number-of-calls-in-half-open-state: 3
+        # Only what says hr-service is unwell. A 400 / 404 / 409 is an answer about the employee: a success
+        record-exceptions:
+          - feign.FeignException                                           # refused, dropped, timeout
+          - com.monssef.hrsyncservice.client.ServiceUnavailableException   # 5xx, not in Eureka
+      # Every call to SAP SuccessFactors (pages of the import, reference data, new hires). Opens like hr-service's;
+      # waits longer before testing SAP again: a tenant down is rarely back within seconds
+      sap:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 20s           # a page is slower than an hr-service call
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 2
+        # SAP unwell or our credentials refused. Another 4xx is an answer about what was sent: a success
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException                  # refused, dropped, timeout
+          - org.springframework.web.client.HttpServerErrorException                 # 5xx
+          - org.springframework.web.client.HttpClientErrorException$TooManyRequests # 429
+          - org.springframework.web.client.HttpClientErrorException$Unauthorized    # 401 even with a new token
+          - org.springframework.web.client.HttpClientErrorException$Forbidden       # 403
+  retry:
+    instances:
+      # 3 attempts at most, 1 s then 2 s apart: SuccessFactors asks to slow down on a 429
+      sap:
+        max-attempts: 3
+        wait-duration: 1s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        # Refused, dropped, 5xx, 429: never a timeout nor another 4xx
+        retry-exception-predicate: com.monssef.hrsyncservice.sap.SapRetryable
+      # 3 attempts at most, 200 ms then 400 ms apart. The upsert is idempotent: a write is sent again too
+      hr-service:
+        max-attempts: 3
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        # Refused, dropped, 5xx, not in Eureka yet: never a timeout, a 400, a 404 or a 409
+        retry-exception-predicate: com.monssef.hrsyncservice.client.RetryableFailure
+
+springdoc:
+  default-produces-media-type: application/json   # instead of */* on every response
+  swagger-ui:
+    persist-authorization: true         # keeps the token after a page reload
+    tags-sorter: alpha
+    operations-sorter: method
+
+server:
+  port: ${PORT:8087}
+  error:
+    include-message: always             # show error messages (dev only)
+
+jwt:
+  # Public key of auth-service (RS256), which signs the user tokens: X.509, one line of Base64 (DER) or PEM.
+  # It checks tokens, it cannot sign one.
+  public-key: ${JWT_PUBLIC_KEY}
+  # Key of the SERVICE tokens of /internal/** (HS256), the same in every service that signs or checks them:
+  # Base64, 256 bits at least. Neither has a default: without them the service stops at
+  # startup. Docker Compose sets dev-only keys, the tests their own (src/test/resources/config)
+  service-secret: ${SERVICE_TOKEN_SECRET}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    healthcheck:
+      enabled: true                     # sends the Actuator status: DOWN (database lost) = no more traffic
+    instance-info-replication-interval-seconds: 10   # dev: status changes reach Eureka in 10 s (default 30 s)
+  instance:
+    # Address given to the others: localhost in dev, the service name in Docker
+    hostname: ${INSTANCE_HOSTNAME:localhost}
+    # Dev: a heartbeat every 10 s, removed 30 s after the last one (defaults: 30 s / 90 s)
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+metrics:
+  scraper:
+    # Account the Prometheus container reads /actuator/prometheus with (HTTP Basic), and nothing else.
+    # dev only default: set METRICS_PASSWORD outside local dev, the same in Prometheus
+    username: ${METRICS_USERNAME:prometheus}
+    password: ${METRICS_PASSWORD:metrics-dev-only}
+
+management:
+  observations:
+    enable:
+      # A span for each step of the Spring Security filter chain: half a dozen per request in Zipkin,
+      # around the span of the request itself, which already says how long it took and how it ended
+      spring.security: false
+  tracing:
+    sampling:
+      # Share of the requests whose spans are sent to Zipkin: all of them in dev, lower under real traffic.
+      # The trace id is in the log lines of every request, sampled or not
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      zipkin:
+        # Off unless a Zipkin is there to receive the spans: "./mvnw spring-boot:run" alone sends nothing.
+        # Docker Compose turns it on with the address of its Zipkin container
+        enabled: ${ZIPKIN_ENABLED:false}
+        endpoint: ${ZIPKIN_URL:http://localhost:9411/api/v2/spans}
+  metrics:
+    tags:
+      # Added to every metric: tells the services apart once their metrics are collected in one place
+      application: ${spring.application.name}
+    distribution:
+      # Latency buckets on the HTTP requests: Prometheus computes the percentiles (p95,
+      # p99) over any time range and every instance, which the count and total of /actuator/metrics cannot
+      percentiles-histogram:
+        http.server.requests: true
+  health:
+    rabbit:
+      # Without the broker the new hires wait in hr-service's outbox, imports still work: not a reason to be DOWN
+      enabled: false
+    redis:
+      # Redis only holds a cache: without it the names are read from SAP. Not a reason to be DOWN in Eureka
+      enabled: false
+    eureka:
+      # This indicator reports the status Eureka holds for us, which itself comes from our health:
+      # once DOWN (e.g. at startup), the service would stay DOWN forever. Not needed in our own health
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        # metrics, flyway: ADMIN token only (SecurityConfig); prometheus: the scraper account only
+        # (MetricsScrapeSecurityConfig); nothing else over HTTP
+        include: health,info,metrics,flyway,prometheus
+  endpoint:
+    health:
+      # Anyone sees {"status":"UP"}; only an ADMIN token sees each component (db, disk space...)
+      show-details: when-authorized
+      show-components: when-authorized
+      roles: ADMIN
+      probes:
+        enabled: true                   # /actuator/health/liveness and /actuator/health/readiness
+      group:
+        # Liveness never checks the database (an outage must not restart the service), readiness does
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+  info:
+    env:
+      enabled: true
+    java:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: HR sync service (SAP SuccessFactors)

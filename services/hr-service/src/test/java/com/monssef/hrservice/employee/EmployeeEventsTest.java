@@ -34,7 +34,8 @@ class EmployeeEventsTest {
         ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
         verify(outbox).append(eq("employee.created"), payload.capture());
         assertThat(payload.getValue()).isEqualTo(new EmployeeEvents.EmployeeCreatedEvent(1, 2L, "E-2",
-                "amina@example.com", "First2", "Last2", LocalDate.of(2024, 1, 1), 3L, "Accountant", 10L, "Finance", 1L));
+                "amina@example.com", "First2", "Last2", LocalDate.of(2024, 1, 1), 3L, "Accountant", 10L, "Finance", 1L,
+                "FIN", "E-1"));
     }
 
     @Test
@@ -45,6 +46,7 @@ class EmployeeEventsTest {
                 ArgumentCaptor.forClass(EmployeeEvents.EmployeeCreatedEvent.class);
         verify(outbox).append(eq(EmployeeEvents.CREATED), payload.capture());
         assertThat(payload.getValue().managerId()).isNull();
+        assertThat(payload.getValue().managerEmployeeNumber()).isNull();
     }
 
     @Test

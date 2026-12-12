@@ -39,7 +39,9 @@ public class EmployeeEvents {
                 employee.getPosition().getTitle(),
                 employee.getPosition().getDepartment().getId(),
                 employee.getPosition().getDepartment().getName(),
-                employee.getManager() == null ? null : employee.getManager().getId()));
+                employee.getManager() == null ? null : employee.getManager().getId(),
+                employee.getPosition().getDepartment().getCode(),
+                employee.getManager() == null ? null : employee.getManager().getEmployeeNumber()));
     }
 
     // In the transaction of the termination
@@ -54,11 +56,13 @@ public class EmployeeEvents {
                 employee.getTerminationDate()));
     }
 
-    // managerId: null at the top of the organization
+    // managerId and managerEmployeeNumber: null at the top of the organization. departmentCode and
+    // managerEmployeeNumber were added for hr-sync-service, which writes the employee to SAP by code and number:
+    // an added field, still version 1
     public record EmployeeCreatedEvent(int eventVersion, Long employeeId, String employeeNumber, String employeeEmail,
                                        String employeeFirstName, String employeeLastName, LocalDate hireDate,
                                        Long positionId, String positionTitle, Long departmentId, String departmentName,
-                                       Long managerId) {
+                                       Long managerId, String departmentCode, String managerEmployeeNumber) {
     }
 
     // terminationDate: their last day in the company

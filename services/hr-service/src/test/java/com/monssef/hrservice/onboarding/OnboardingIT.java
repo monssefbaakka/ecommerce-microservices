@@ -62,6 +62,8 @@ class OnboardingIT extends IntegrationTest {
         assertThat(event.get("hireDate").asString()).isEqualTo("2024-01-01");
         assertThat(event.get("departmentName").asString()).isEqualTo("Finance");
         assertThat(event.get("managerId").isNull()).isTrue();
+        assertThat(event.get("departmentCode").asString()).isEqualTo("FIN");
+        assertThat(event.get("managerEmployeeNumber").isNull()).isTrue();
         assertThat(event.propertyNames()).doesNotContain("phone", "dependents", "grossMonthlySalary");
         assertThat(eventTypes()).containsExactly(EmployeeEvents.CREATED, EmployeeEvents.CREATED, EmployeeEvents.CREATED);
     }
