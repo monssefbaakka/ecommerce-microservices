@@ -144,11 +144,11 @@ sequenceDiagram
     U->>C: POST /api/orders (Bearer user JWT)
     C->>G: POST /api/orders
     G->>O: lb://order-service (found in Eureka)
-    O->>O: check the JWT, lock the cart of its email
+    O->>O: check the JWT, read the cart of its email
     O->>P: POST /internal/stock/reservations (SERVICE token)
     P->>P: SELECT ... FOR UPDATE on the products, take the units
     P-->>O: 200 reserved lines (name, price) or 409 / 404
-    O->>O: save the PENDING order, empty the cart
+    O->>O: lock the cart, check it is still the same, save the PENDING order, empty the cart
     Note over O,P: if the save fails, POST /internal/stock/releases gives the units back
     O-->>U: 201 Location: /api/orders/{id}
 
@@ -170,7 +170,9 @@ What can go wrong on the way, and what the user gets:
 |---|---|---|
 | Product short on stock | product-service, under the row lock | **409**, nothing reserved, cart untouched |
 | Product edited by an ADMIN during an order | product-service, the same row lock | Both applied: an edit never changes the stock, and a stock adjustment is a difference (**409** if fewer units are left) |
-| Two clicks on "order" | order-service, cart lock | One order; the second request finds the cart empty (**400**) |
+| Two clicks on "order" | order-service, cart lock | One order; the second request finds the cart empty (**400**), its units go back |
+| Cart changed in another tab while it is being ordered | order-service, cart lock | **409**, nothing ordered, cart kept, the units go back |
+| product-service slow | order-service, no transaction during a call ([ADR 0009](adr/0009-short-transactions-and-retried-idempotent-writes.md)) | The requests that need it wait (**503** after 5 s), the others are answered: no database connection is held |
 | Two clicks on "pay" | payment-service, advisory lock | One payment; the second finds the order `PAID` (**409**) |
 | Order never paid | order-service, expiry job every minute | `CANCELLED` after 30 minutes, its units back in stock; while product-service is down it stays `PENDING` and is tried again |
 | Cancellation and payment of the same order at once | order-service, row lock on the order | The first one wins, the second gets a **409** |
