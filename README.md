@@ -70,10 +70,12 @@ service each serve their Swagger UI on `/swagger-ui.html`.
   database (CI checks it), and no foreign key crosses two databases: the owner is asked over HTTP. Schemas are versioned with Flyway and validated by Hibernate at startup; CI rejects a pull
   request that edits a migration already on `main`.
 - **Resilient calls between services.** OpenFeign clients behind a Resilience4j circuit breaker and retries. A
-  write is never sent twice once it may have reached the other service. When product-service is down, the cart
-  is still shown from the last known prices, while ordering waits for fresh data
+  write is only sent again when it is idempotent: a stock reservation has an id, its units are taken once. No
+  database transaction stays open during a call: a slow product-service never blocks the rest of order-service. When
+  it is down, the cart is still shown from the last known prices, while ordering waits for fresh data
   ([ADR 0002](docs/adr/0002-circuit-breaker-and-retries-around-feign-calls.md),
-  [ADR 0003](docs/adr/0003-fallback-for-the-cart-only.md)).
+  [ADR 0003](docs/adr/0003-fallback-for-the-cart-only.md),
+  [ADR 0009](docs/adr/0009-short-transactions-and-retried-idempotent-writes.md)).
 - **Events with a transactional outbox.** order-service, payment-service and hr-service write their events in the same
   transaction as the change, then publish them to RabbitMQ. Each event is handled once (`processed_events`) and
   ends in a dead letter queue after 5 failures. A payment of an order cancelled meanwhile is refunded, and jobs
