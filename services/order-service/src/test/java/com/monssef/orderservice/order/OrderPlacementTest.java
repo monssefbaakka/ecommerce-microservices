@@ -72,7 +72,7 @@ class OrderPlacementTest {
     void placeOrder_shouldReserveTheCartAndCopyWhatWasReserved() {
         when(pendingReservations.confirm(any())).thenReturn(true);
         Cart cart = cartWithPhoneAndCase();
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        cartOfTheUser(cart);
         when(productClient.findAll(List.of(1L, 2L))).thenReturn(Map.of(1L, PHONE, 2L, CASE));
         when(productClient.reserve(any(), eq(List.of(new StockLine(1L, 2), new StockLine(2L, 1))))).thenReturn(List.of(
                 new ReservedItem(1L, "iPhone 15", new BigDecimal("999.99"), 2),
@@ -102,7 +102,7 @@ class OrderPlacementTest {
         when(pendingReservations.confirm(any())).thenReturn(true);
         Cart cart = new Cart(EMAIL);
         cart.addItem(1L, 2);
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        cartOfTheUser(cart);
         when(productClient.findAll(List.of(1L))).thenReturn(Map.of(1L, PHONE));
         when(productClient.reserve(any(), any()))
                 .thenReturn(List.of(new ReservedItem(1L, "iPhone 15", new BigDecimal("999.99"), 2)));
@@ -119,7 +119,7 @@ class OrderPlacementTest {
     void placeOrder_shouldDropProductsDeletedSince_beforeReserving() {
         when(pendingReservations.confirm(any())).thenReturn(true);
         Cart cart = cartWithPhoneAndCase();
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        cartOfTheUser(cart);
         when(productClient.findAll(List.of(1L, 2L))).thenReturn(Map.of(2L, CASE)); // the phone was deleted
         when(productClient.reserve(any(), eq(List.of(new StockLine(2L, 1)))))
                 .thenReturn(List.of(new ReservedItem(2L, "Case", new BigDecimal("19.90"), 1)));
@@ -134,7 +134,7 @@ class OrderPlacementTest {
     @Test
     void placeOrder_shouldThrow400_whenEveryProductWasDeleted() {
         Cart cart = cartWithPhoneAndCase();
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
         when(productClient.findAll(List.of(1L, 2L))).thenReturn(Map.of());
 
         assertThatThrownBy(() -> placement.placeOrder(EMAIL))
@@ -148,7 +148,7 @@ class OrderPlacementTest {
     @Test
     void placeOrder_shouldPassOn409AndKeepCart_whenProductServiceLacksStock() {
         Cart cart = cartWithPhoneAndCase();
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
         when(productClient.findAll(List.of(1L, 2L))).thenReturn(Map.of(1L, PHONE, 2L, CASE));
         when(productClient.reserve(any(), any())).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT,
                 "Not enough stock for product 1 (iPhone 15): 1 left"));
@@ -169,7 +169,7 @@ class OrderPlacementTest {
     @Test
     void placeOrder_shouldPassOn503AndKeepCart_whenProductServiceIsDown() {
         Cart cart = cartWithPhoneAndCase();
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
         when(productClient.findAll(any()))
                 .thenThrow(new ServiceUnavailableException("Product service"));
 
@@ -186,7 +186,7 @@ class OrderPlacementTest {
     void placeOrder_shouldGiveTheStockBack_whenTheOrderCannotBeSaved() {
         Cart cart = cartWithPhoneAndCase();
         List<StockLine> lines = List.of(new StockLine(1L, 2), new StockLine(2L, 1));
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        cartOfTheUser(cart);
         when(productClient.findAll(List.of(1L, 2L))).thenReturn(Map.of(1L, PHONE, 2L, CASE));
         when(productClient.reserve(any(), eq(lines))).thenReturn(List.of(
                 new ReservedItem(1L, "iPhone 15", new BigDecimal("999.99"), 2),
@@ -205,7 +205,7 @@ class OrderPlacementTest {
 
     @Test
     void placeOrder_shouldThrow400_whenCartIsEmpty() {
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(new Cart(EMAIL)));
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(new Cart(EMAIL)));
 
         assertThatThrownBy(() -> placement.placeOrder(EMAIL))
                 .isInstanceOf(ResponseStatusException.class)
@@ -218,21 +218,20 @@ class OrderPlacementTest {
 
     @Test
     void placeOrder_shouldThrow400_whenUserHasNoCart() {
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.empty());
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> placement.placeOrder(EMAIL))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Cart is empty");
 
-        verifyNoInteractions(orderRepository, productClient);
-        UUID asked = reservationId();
-        verify(pendingReservations).close(asked);
+        verify(productClient, never()).reserve(any(), any());
+        verifyNoInteractions(orderRepository, pendingReservations); // no reservation to keep track of
     }
 
     // Timeout: product-service may have taken the units. The row stays for the sweeper, no second wait now
     @Test
     void placeOrder_shouldLeaveTheReservationOpen_whenItsAnswerIsLost() {
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cartWithPhoneAndCase()));
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(cartWithPhoneAndCase()));
         when(productClient.findAll(any())).thenReturn(Map.of(1L, PHONE, 2L, CASE));
         when(productClient.reserve(any(), any())).thenThrow(new ServiceUnavailableException("Product service"));
 
@@ -245,7 +244,7 @@ class OrderPlacementTest {
 
     @Test
     void placeOrder_shouldThrowTheFirstFailure_whenTheReleaseFailsToo() {
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cartWithPhoneAndCase()));
+        cartOfTheUser(cartWithPhoneAndCase());
         when(productClient.findAll(any())).thenReturn(Map.of(1L, PHONE, 2L, CASE));
         when(productClient.reserve(any(), any())).thenReturn(List.of());
         when(orderRepository.saveAndFlush(any(Order.class))).thenThrow(new DataIntegrityViolationException("boom"));
@@ -258,7 +257,7 @@ class OrderPlacementTest {
 
     @Test
     void placeOrder_shouldThrow503_whenTheSweeperReleasedTheReservationMeanwhile() {
-        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cartWithPhoneAndCase()));
+        cartOfTheUser(cartWithPhoneAndCase());
         when(productClient.findAll(any())).thenReturn(Map.of(1L, PHONE, 2L, CASE));
         when(productClient.reserve(any(), any())).thenReturn(List.of());
         when(orderRepository.saveAndFlush(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -267,6 +266,53 @@ class OrderPlacementTest {
         assertThatThrownBy(() -> placement.placeOrder(EMAIL)).isInstanceOf(ServiceUnavailableException.class);
 
         verifyNoInteractions(metrics);
+    }
+
+    // The second click of a double click: it read the cart before the first one emptied it
+    @Test
+    void placeOrder_shouldThrow400AndGiveTheStockBack_whenTheCartWasOrderedMeanwhile() {
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(cartWithPhoneAndCase()));
+        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(new Cart(EMAIL)));
+        when(productClient.findAll(any())).thenReturn(Map.of(1L, PHONE, 2L, CASE));
+
+        assertThatThrownBy(() -> placement.placeOrder(EMAIL))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Cart is empty")
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        assertNothingOrderedAndStockGivenBack();
+    }
+
+    @Test
+    void placeOrder_shouldThrow409AndGiveTheStockBack_whenTheCartChangedMeanwhile() {
+        Cart changed = cartWithPhoneAndCase();
+        changed.getItems().get(0).setQuantity(5);
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(cartWithPhoneAndCase()));
+        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(changed));
+        when(productClient.findAll(any())).thenReturn(Map.of(1L, PHONE, 2L, CASE));
+
+        assertThatThrownBy(() -> placement.placeOrder(EMAIL))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("The cart changed while the order was being placed")
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        assertThat(changed.getItems()).hasSize(2);
+        assertNothingOrderedAndStockGivenBack();
+    }
+
+    private void assertNothingOrderedAndStockGivenBack() {
+        UUID reservationId = reservationId();
+        verify(productClient).release(reservationId);
+        verify(pendingReservations).close(reservationId);
+        verifyNoInteractions(orderRepository, events, metrics);
+    }
+
+    // The same cart when it is read and when it is locked to be ordered
+    private void cartOfTheUser(Cart cart) {
+        when(cartRepository.findByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
+        when(cartRepository.findForUpdateByUserEmail(EMAIL)).thenReturn(Optional.of(cart));
     }
 
     // The id recorded before product-service was called
