@@ -13,7 +13,7 @@ public class OrderServiceApplication {
 
     public static void main(String[] args) {
         // The HttpURLConnection under Feign sends a POST again by itself when the connection drops,
-        // behind the retries of RemoteCalls: a POST must never reach product-service twice.
+        // behind the retries of RemoteCalls: off, so that RemoteCalls alone decides what is sent again, and how often.
         // Read once, on the first HTTP call: set before anything starts
         System.setProperty("sun.net.http.retryPost", "false");
         SpringApplication.run(OrderServiceApplication.class, args);
