@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.fail;
  * Orders placed at the same time, each in its own thread and transaction.
  * product-service decides who gets the last unit (its own row locks, tested in its StockIT):
  * here the losers must get its 409 and leave no order behind, and the cart lock of OrderPlacement
- * must stop a double click from ordering the same cart twice.
+ * must stop a double click from ordering the same cart twice, and give back the units of the second click.
  */
 class OrderConcurrencyIT extends IntegrationTest {
 
@@ -56,7 +56,8 @@ class OrderConcurrencyIT extends IntegrationTest {
         long iphone = createProduct("iPhone 15", "999.99", 10);
         addToCart(userToken("john@example.com"), iphone, 2);
 
-        // a double click on "order": the second request waits for the cart lock, then finds it empty
+        // a double click on "order": both may reserve the units, but the second one to lock the cart finds it
+        // empty, and its units go back
         List<Throwable> failures = placeAtTheSameTime(List.of("john@example.com", "john@example.com"));
 
         assertThat(failures).singleElement()

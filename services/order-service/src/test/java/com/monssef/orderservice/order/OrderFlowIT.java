@@ -1,6 +1,7 @@
 package com.monssef.orderservice.order;
 
 import com.monssef.orderservice.client.ServiceUnavailableException;
+import com.monssef.orderservice.product.ProductClient;
 import com.monssef.orderservice.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -106,6 +108,29 @@ class OrderFlowIT extends IntegrationTest {
         mockMvc.perform(auth(get("/api/cart"), user))
                 .andExpect(jsonPath("$.items.length()").value(1));
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM orders", Integer.class)).isZero();
+    }
+
+    // Another tab adds a product while product-service reserves the units of the cart
+    @Test
+    void placeOrder_shouldReturn409AndGiveTheStockBack_whenTheCartChangedMeanwhile() throws Exception {
+        addToCart(user, iphone, 1);
+        ProductClient fake = mock(ProductClient.class);
+        products.answerFor(fake);
+        when(productClient.reserve(any(), anyList())).thenAnswer(call -> {
+            addToCart(user, caseId, 2);
+            return fake.reserve(call.getArgument(0), call.getArgument(1));
+        });
+
+        mockMvc.perform(auth(post("/api/orders"), user))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message")
+                        .value("The cart changed while the order was being placed: check it and order again"));
+
+        assertThat(stockOf(iphone)).isEqualTo(5);
+        assertThat(pendingReservations()).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM orders", Integer.class)).isZero();
+        mockMvc.perform(auth(get("/api/cart"), user))
+                .andExpect(jsonPath("$.items.length()").value(2));
     }
 
     @Test
