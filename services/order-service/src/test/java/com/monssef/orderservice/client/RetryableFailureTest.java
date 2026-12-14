@@ -7,9 +7,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class RetryableReadFailureTest {
+class RetryableFailureTest {
 
-    private final RetryableReadFailure retryable = new RetryableReadFailure();
+    private final RetryableFailure retryable = new RetryableFailure();
 
     @Test
     void shouldRetry_whenTheConnectionIsRefusedOrDropped() {
