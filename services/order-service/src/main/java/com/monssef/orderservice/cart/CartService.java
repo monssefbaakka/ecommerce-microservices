@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -23,10 +24,11 @@ import java.util.List;
  * When product-service is unavailable, the cart is still shown, with the last known names and prices
  * (productsUpToDate false), but nothing that needs the stock can be done: adding or changing a quantity
  * gives a 503.
+ * Short transactions only: none is open during a call to product-service, whose slow answers would otherwise hold
+ * the database connections of the whole service.
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class CartService {
 
     // Per product line, on top of the stock of the product
@@ -35,6 +37,7 @@ public class CartService {
     private final CartRepository cartRepository;
     private final ProductClient productClient;
     private final CartMapper mapper;
+    private final TransactionTemplate transactions;
 
     // No cart yet: return an empty one without writing anything on a GET
     public CartDTO getCart(String email) {
@@ -44,30 +47,35 @@ public class CartService {
     }
 
     // Adding a product already in the cart increases its quantity
-    @Transactional
     public CartDTO addItem(String email, AddCartItemRequest request) {
         ProductInfo product = productClient.find(request.getProductId()); // 404 if unknown
-        Cart cart = cartRepository.findByUserEmail(email)
-                .orElseGet(() -> new Cart(email)); // the cart is created on the first add
-        cart.findItem(product.id()).ifPresentOrElse(
-                item -> item.setQuantity(checkQuantity(product, item.getQuantity() + request.getQuantity())),
-                () -> cart.addItem(product.id(), checkQuantity(product, request.getQuantity())));
-        return toDto(cartRepository.save(cart));
+        return toDto(transactions.execute(status -> {
+            Cart cart = cartRepository.findByUserEmail(email)
+                    .orElseGet(() -> new Cart(email)); // the cart is created on the first add
+            cart.findItem(product.id()).ifPresentOrElse(
+                    item -> item.setQuantity(checkQuantity(product, item.getQuantity() + request.getQuantity())),
+                    () -> cart.addItem(product.id(), checkQuantity(product, request.getQuantity())));
+            return cartRepository.save(cart);
+        }));
     }
 
-    @Transactional
     public CartDTO updateItem(String email, Long productId, UpdateCartItemRequest request) {
-        CartItem item = findItem(email, productId);
-        item.setQuantity(checkQuantity(productClient.find(productId), request.getQuantity()));
-        return toDto(item.getCart());
+        findItem(email, productId); // 404 before asking product-service
+        ProductInfo product = productClient.find(productId);
+        return toDto(transactions.execute(status -> {
+            CartItem item = findItem(email, productId); // again: it may have left the cart meanwhile
+            item.setQuantity(checkQuantity(product, request.getQuantity())); // saved by dirty checking
+            return item.getCart();
+        }));
     }
 
-    @Transactional
     public CartDTO removeItem(String email, Long productId) {
-        CartItem item = findItem(email, productId);
-        Cart cart = item.getCart();
-        cart.getItems().remove(item); // orphanRemoval deletes the row
-        return toDto(cart);
+        return toDto(transactions.execute(status -> {
+            CartItem item = findItem(email, productId);
+            Cart cart = item.getCart();
+            cart.getItems().remove(item); // orphanRemoval deletes the row
+            return cart;
+        }));
     }
 
     @Transactional
