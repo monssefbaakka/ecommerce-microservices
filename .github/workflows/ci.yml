@@ -409,8 +409,10 @@ jobs:
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:
+          # From infra/: bake reads the build contexts of the Compose file (../services/...) from where it runs
+          workdir: infra
           source: .
-          files: infra/docker-compose.yml
+          files: docker-compose.yml
           targets: discovery-server,auth-service,product-service,order-service,payment-service,notification-service,hr-service,hr-sync-service,api-gateway,frontend
           load: true
           set: |
