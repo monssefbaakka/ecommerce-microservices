@@ -34,6 +34,25 @@ On `main` and on a release tag, the checked image is then pushed to GitHub Conta
 
 The image layers are cached between runs, one cache per image: when only the code changed, the layer holding the Maven dependencies is reused. The push reuses the same cache, so nothing is compiled twice.
 
+## End-to-end job
+
+Once the Docker job has passed, the whole stack of `infra/docker-compose.yml` is started on one runner, like on a
+laptop (`docker compose --profile app up --wait`), and [e2e/shop_scenario.py](../e2e/shop_scenario.py) buys
+through the gateway: register, cart, order, card declined then accepted, cancellation, the emails in Mailpit, no
+event in a dead letter queue ([End-to-end test](development.md#end-to-end-test)). It catches what the tests of a
+single service cannot: a route of the gateway, a token one service signs and another refuses, a Feign call or an
+event whose format changed on one side only.
+
+The images are built with `docker buildx bake` from the Compose file, with the layer cache the Docker job has just
+filled for the same commit: nothing is compiled again. The ADMIN account comes from the job's environment, and the
+rate limit of `/api/auth/**` is raised so that the scenario's logins never get a 429. When it fails, the job shows
+`docker compose ps` and the last lines of every log, and keeps all of them as the `e2e-logs` artifact (7 days).
+
+On `main` the images are pushed by the Docker job, before this one ends; the [deploy](deployment.md) waits for the
+whole run, so a failing end-to-end test stops it.
+
+## Compose job
+
 A separate job validates `infra/docker-compose.yml` with every service of the `app` profile (`docker compose config`), so that a broken Compose file fails the pull request rather than the next `docker compose up`. It does the same with `infra/docker-compose.ghcr.yml` merged over it, and fails if any service image is still a local build instead of a `ghcr.io` one. Then with the production override on top ([Deployment](deployment.md)): the job fails if any port other than Caddy's is published on every interface (Grafana, Prometheus and Zipkin included), and it also validates the Caddyfile and runs ShellCheck on `infra/deploy.sh`. The Prometheus configuration is checked by `promtool` from the Prometheus image of the Compose file, and every Grafana dashboard must be valid JSON whose panels only query a data source of `datasources.yml`.
 
 ## Published images
