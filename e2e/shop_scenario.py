@@ -8,10 +8,11 @@ A customer buys through the gateway, like the frontend does:
     register, log in -> cart -> order -> card declined, then accepted -> PAID -> second order cancelled
     -> the four emails in Mailpit -> no event in a dead letter queue
 
-Run it once the stack is up (docs/development.md#end-to-end-test):
+Run it once the stack is up, with an ADMIN account (docs/development.md#end-to-end-test):
 
-    ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin-pass docker compose -f infra/docker-compose.yml --profile app up -d --wait
-    ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin-pass python3 e2e/shop_scenario.py
+    export ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin-pass   # or both in infra/.env, read by both commands
+    docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
+    python3 e2e/shop_scenario.py
 
 Python 3.10 or later, standard library only. Each run creates its own customer, category and product: it can be
 run again on the same stack. Exit code 0 when everything passed, 1 at the first check that failed.
@@ -156,11 +157,25 @@ def emails_to(address):
     return {message["Subject"] for message in response.body.get("messages") or []}
 
 
+def from_env_file(name):
+    """A variable of infra/.env, the file Compose reads: the ADMIN account given to auth-service is there"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "infra", ".env")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as env_file:
+        for line in env_file:
+            key, _, value = line.strip().partition("=")
+            if key == name:
+                return value.strip().strip("\"'") or None
+    return None
+
+
 def scenario():
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    admin_password = os.environ.get("ADMIN_PASSWORD")
+    admin_email = os.environ.get("ADMIN_EMAIL") or from_env_file("ADMIN_EMAIL")
+    admin_password = os.environ.get("ADMIN_PASSWORD") or from_env_file("ADMIN_PASSWORD")
     if not admin_email or not admin_password:
-        raise CheckFailed("ADMIN_EMAIL and ADMIN_PASSWORD must be set, with the values given to auth-service")
+        raise CheckFailed("ADMIN_EMAIL and ADMIN_PASSWORD must be set (in the shell or in infra/.env), with the "
+                          "values given to auth-service")
 
     print("Stack", flush=True)
     wait_for_routes()
