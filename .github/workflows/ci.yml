@@ -379,6 +379,78 @@ jobs:
             echo "- \`$IMAGE@$DIGEST\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The whole stack of infra/docker-compose.yml started as on a laptop, then a customer buys through the gateway
+  # (e2e/shop_scenario.py): what the tests of each service cannot see, a route, a token, a Feign call or an event
+  # between two of them. On main, the deploy waits for the whole run: a failure here also stops it
+  e2e:
+    name: End-to-end test
+    # After the docker job: its layer cache of this commit is ready, the images below are not compiled again
+    needs: [docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The ADMIN account auth-service creates at start-up, used by the scenario to write the catalog
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: e2e-admin-password
+      # The scenario logs in a few times while the gateway finds the services: not the limit under test here
+      AUTH_RATE_LIMIT_CAPACITY: "100"
+      COMPOSE: docker compose -f infra/docker-compose.yml --profile app
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # The images of the Compose file (ecommerce-<project>:latest), built from the same Dockerfiles and with the
+      # same cache as the docker job: every layer is found there, nothing is compiled. Loaded into the runner's
+      # Docker for "docker compose up" below
+      - name: Build the images from the cache of the docker job
+        uses: docker/bake-action@v6
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          # From infra/: bake reads the build contexts of the Compose file (../services/...) from where it runs
+          workdir: infra
+          source: .
+          files: docker-compose.yml
+          targets: discovery-server,auth-service,product-service,order-service,payment-service,notification-service,hr-service,hr-sync-service,api-gateway,frontend
+          load: true
+          set: |
+            discovery-server.cache-from=type=gha,scope=discovery-server
+            auth-service.cache-from=type=gha,scope=auth-service
+            product-service.cache-from=type=gha,scope=product-service
+            order-service.cache-from=type=gha,scope=order-service
+            payment-service.cache-from=type=gha,scope=payment-service
+            notification-service.cache-from=type=gha,scope=notification-service
+            hr-service.cache-from=type=gha,scope=hr-service
+            hr-sync-service.cache-from=type=gha,scope=hr-sync-service
+            api-gateway.cache-from=type=gha,scope=api-gateway
+            frontend.cache-from=type=gha,scope=frontend
+
+      # Every container of the app profile, observability included. Returns once all of them are healthy, the
+      # gateway last (it waits for the services): fails if one is not within 10 minutes
+      - name: Start the stack
+        run: $COMPOSE up --detach --no-build --wait --wait-timeout 600
+
+      - name: Run the scenario
+        run: python3 e2e/shop_scenario.py
+
+      # What happened in each container, readable in the run page, and every log kept as an artifact
+      - name: Show the containers and their logs
+        if: failure()
+        run: |
+          $COMPOSE ps --all
+          $COMPOSE logs --no-color --timestamps > compose-logs.txt
+          tail -n 300 compose-logs.txt
+
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-logs
+          path: compose-logs.txt
+          retention-days: 7
+
   compose:
     name: Docker Compose files
     runs-on: ubuntu-latest
