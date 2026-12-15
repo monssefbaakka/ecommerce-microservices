@@ -131,6 +131,32 @@ The tests sign their tokens with their own key, from `src/test/resources/config/
 | payment-service | JWT check, simulated card, payment rules (`PAID` set in order-service on success, declined attempts kept, owner checked, 404 / 409 / 503), order-service Feign client against a fake order-service in WireMock (`SERVICE` token sent, 404 / 409 passed on, 503 when it fails, rejects the token, drops the connection, answers after the read timeout or is not registered), retries (reads up to 3 times, "mark paid" never twice, not after a timeout, the live instance reached when the other one is down), circuit breaker (opens after 5 failed calls, ignores 409, closes again, read from `application.yml`), `payments` counter by outcome (nothing counted when order-service refuses "mark paid"), error decoder, `ErrorResponse` bodies; `*IT` on PostgreSQL with Testcontainers and an in-memory order-service (payment flow, double payment stopped by the advisory lock, Actuator with `metrics` for ADMIN only, OpenAPI) |
 | api-gateway | Routing to every service against stub services, 404 without route (no catch-all), 503 when a service is not registered or not answering, 504 when it answers after the response timeout, Actuator (no `metrics`: no JWT check in the gateway) |
 
+### End-to-end test
+
+The tests above check one service at a time, its neighbours replaced by WireMock or an in-memory fake.
+[e2e/shop_scenario.py](../e2e/shop_scenario.py) checks them together, on the stack started by Docker Compose: a
+customer buys through the gateway, like the frontend does.
+
+```bash
+export ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin-pass   # or both in infra/.env, read by both commands
+docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
+python3 e2e/shop_scenario.py    # on Windows: python e2e/shop_scenario.py
+```
+
+| Step | What it checks |
+|---|---|
+| Stack | auth-service, product-service, order-service and payment-service answer through the gateway (it waits while the gateway has not found them in Eureka yet); the frontend serves the shop and sends `/api` to the gateway |
+| Catalog | The ADMIN creates a category and a product of 5 units at 199.99 |
+| Customer | A new account registers and logs in: its token is accepted by every service, refused on the catalog (403) |
+| Order | 2 units in the cart (399.98), the order is `PENDING`, the cart empty, product-service reserved the 2 units |
+| Payment | A declined card leaves the order `PENDING`; an accepted one charges 399.98, the order becomes `PAID` (event `payment.succeeded`); paying again gives 409, paying another user's order 404 |
+| Cancellation | A second order reserves 1 unit; cancelled, the unit is back in stock; the `PAID` order cannot be cancelled (409) |
+| Events | notification-service sent the 4 emails of the 2 orders (read in Mailpit), and no event is in a dead letter queue |
+
+It needs only Python 3.10 or later, no package. Each run creates its own customer, category and product: it can
+be run again on the same stack, but it leaves them in the databases. Exit code 1 at the first failed check, with
+the request and the answer. The CI runs it on every pull request ([End-to-end job](ci.md#end-to-end-job)).
+
 ## Frontend
 
 A small web shop in [frontend/](../frontend/), on top of the gateway: React 19 and TypeScript, built by Vite, no UI library. It only calls `/api/**` on its own origin, so the gateway needs no CORS setting.
@@ -202,6 +228,7 @@ Pages reload on each save. `API_URL=https://shop.example.com npm run dev` points
 │   ├── grafana/     data sources (provisioning/) and dashboards (dashboards/), loaded at each start
 │   ├── postgres/    init-databases.sql: one database and one role per service
 │   └── prometheus/  prometheus.yml: what Prometheus scrapes (services found through Eureka)
+├── e2e/             shop_scenario.py: end-to-end test of the stack started by Docker Compose
 ├── docs/            architecture, decisions (adr/), API, services, database, CI, deployment, observability
 └── .github/         CI and deploy workflows (workflows/), issue and pull request templates
 ```
