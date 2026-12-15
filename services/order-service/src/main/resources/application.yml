@@ -134,14 +134,14 @@ resilience4j:
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
         # Refused, dropped, 5xx, not in Eureka yet: never a timeout, a 404 or a 409
-        retry-exception-predicate: com.monssef.orderservice.client.RetryableReadFailure
+        retry-exception-predicate: com.monssef.orderservice.client.RetryableFailure
       product-service-writes:
         max-attempts: 3
         wait-duration: 200ms
         enable-exponential-backoff: true
         exponential-backoff-multiplier: 2
-        # Only when the request never reached product-service: the stock is never reserved twice
-        retry-exception-predicate: com.monssef.orderservice.client.RequestNeverSent
+        # The same failures as a read: a reservation has an id, product-service takes or releases its units once
+        retry-exception-predicate: com.monssef.orderservice.client.RetryableFailure
 
 eureka:
   client:

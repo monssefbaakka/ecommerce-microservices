@@ -71,7 +71,7 @@ class ProductServiceCircuitBreakerTest {
         assertThatThrownBy(() -> client.findAll(List.of(1L))).isInstanceOf(ServiceUnavailableException.class);
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(200));
-        productService.verify(5, postRequestedFor(urlEqualTo(RESERVATIONS)));
+        productService.verify(15, postRequestedFor(urlEqualTo(RESERVATIONS))); // 5 calls of 3 attempts, none since
         productService.verify(0, getRequestedFor(urlPathEqualTo("/internal/products")));
     }
 

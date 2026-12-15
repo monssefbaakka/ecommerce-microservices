@@ -56,7 +56,7 @@ class ProductServiceTimeoutTest {
 
     @Test
     void reserve_shouldNotSendAgain_whenProductServiceAnswersTooLate() {
-        // The stock may be reserved by the time the answer comes: a second request could reserve it twice
+        // Like a read: three timeouts in a row would hold the user. Whatever was taken goes back (ReservationSweeper)
         productService.stubFor(post("/internal/stock/reservations").willReturn(okJson("[]").withFixedDelay(2000)));
 
         assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))

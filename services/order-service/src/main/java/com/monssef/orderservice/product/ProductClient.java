@@ -65,15 +65,16 @@ public class ProductClient {
         return product;
     }
 
-    // Removes the units from the stock, all lines or none: 404 unknown product, 409 not enough stock
+    // Removes the units from the stock, all lines or none: 404 unknown product, 409 not enough stock.
+    // Can be asked again: product-service takes the units of a reservation id once, and gives the same answer
     public List<ReservedItem> reserve(UUID reservationId, List<StockLine> lines) {
-        return calls.write(() -> api.reserve(new StockRequest(reservationId, lines)));
+        return calls.idempotentWrite(() -> api.reserve(new StockRequest(reservationId, lines)));
     }
 
     // Gives the units back when the order could not be saved after the reservation. Can be asked again:
     // product-service gives them back once
     public void release(UUID reservationId) {
-        calls.write(() -> {
+        calls.idempotentWrite(() -> {
             api.release(new ReleaseRequest(reservationId));
             return null;
         });

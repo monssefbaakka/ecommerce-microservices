@@ -201,7 +201,7 @@ Another user's order returns **404**, like an order that does not exist.
 ```
 
 The name and price are copied when the order is placed: changing or deleting the product later does not change the order (`productId` is kept). A deleted product disappears from the cart and is not ordered.
-Two orders placed at the same moment are handled one after the other: the products are locked (`SELECT ... FOR UPDATE` in product-service) while the stock is taken. The second one sees the stock left by the first: two customers cannot take the same last unit (**409** for the second). A double click on "Order" creates a single order: the cart is locked, and the second request finds it already empty (**400**). **503** if product-service does not answer: nothing changes.
+Two orders placed at the same moment are handled one after the other: the products are locked (`SELECT ... FOR UPDATE` in product-service) while the stock is taken. The second one sees the stock left by the first: two customers cannot take the same last unit (**409** for the second). A double click on "Order" creates a single order: the cart is locked while the order is saved, and the second request finds it already empty (**400**, or **409** when the first one took the last units). A cart changed while its order is being placed (another tab) is not ordered: **409**, the cart is kept and the units go back. **503** if product-service does not answer: nothing changes.
 
 ### Cancelling an order
 

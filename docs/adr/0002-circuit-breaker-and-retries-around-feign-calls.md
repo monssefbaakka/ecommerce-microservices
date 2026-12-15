@@ -1,6 +1,6 @@
 # ADR 0002: Circuit breaker and retries around the Feign calls
 
-- **Status:** accepted
+- **Status:** accepted; the writes of order-service, idempotent since, are retried like the reads: [ADR 0009](0009-short-transactions-and-retried-idempotent-writes.md)
 - **Date:** 2026-11-07
 - **Issues:** #49, #50
 

@@ -37,8 +37,8 @@ class RemoteCallsTest {
             .build());
 
     private final RemoteCalls calls = new RemoteCalls("Product service", breaker,
-            retry("product-service-reads", new RetryableReadFailure()),
-            retry("product-service-writes", new RequestNeverSent()));
+            retry("product-service-reads", new RetryableFailure()),
+            retry("product-service-writes", new RetryableFailure()));
 
     @Mock
     private Supplier<String> call;
@@ -84,26 +84,26 @@ class RemoteCallsTest {
     }
 
     @Test
-    void write_shouldSendAgain_whenTheConnectionWasRefused() {
-        when(call.get()).thenThrow(FeignFailures.connectionRefused()).thenReturn("reserved");
+    void idempotentWrite_shouldSendAgain_evenWhenTheRequestMayHaveBeenReceived() {
+        when(call.get()).thenThrow(FeignFailures.connectionReset()).thenReturn("reserved");
 
-        assertThat(calls.write(call)).isEqualTo("reserved");
+        assertThat(calls.idempotentWrite(call)).isEqualTo("reserved");
         verify(call, times(2)).get();
     }
 
     @Test
-    void write_shouldNotSendAgain_whenTheRequestMayHaveBeenReceived() {
-        when(call.get()).thenThrow(FeignFailures.connectionReset());
+    void idempotentWrite_shouldGiveUpAfterThreeAttempts_with503() {
+        when(call.get()).thenThrow(new ServiceUnavailableException("Product service"));
 
-        assertUnavailable(() -> calls.write(call));
-        verify(call).get();
+        assertUnavailable(() -> calls.idempotentWrite(call));
+        verify(call, times(3)).get();
     }
 
     @Test
-    void write_shouldNotSendAgain_whenProductServiceFails() {
-        when(call.get()).thenThrow(new ServiceUnavailableException("Product service"));
+    void idempotentWrite_shouldNotSendAgain_afterATimeout() {
+        when(call.get()).thenThrow(FeignFailures.readTimeout());
 
-        assertUnavailable(() -> calls.write(call));
+        assertUnavailable(() -> calls.idempotentWrite(call));
         verify(call).get();
     }
 
@@ -113,7 +113,7 @@ class RemoteCallsTest {
             throw new ServiceUnavailableException("Product service");
         };
         for (int i = 0; i < 4; i++) {
-            assertUnavailable(() -> calls.write(failing));
+            assertUnavailable(() -> calls.idempotentWrite(failing));
         }
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
 
@@ -158,7 +158,7 @@ class RemoteCallsTest {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough stock");
         };
         for (int i = 0; i < 10; i++) {
-            assertThatThrownBy(() -> calls.write(conflict)).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(() -> calls.idempotentWrite(conflict)).isInstanceOf(ResponseStatusException.class);
         }
 
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);

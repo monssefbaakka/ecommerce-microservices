@@ -14,8 +14,8 @@ import java.util.function.Supplier;
  *   half the attempts fail but every call succeeds on the other one, and it must stay closed.
  *   Once it is open, the calls fail at once with a 503, without any attempt or timeout, until it
  *   lets a few calls through to test the service again.
- * - Reads and writes have their own retry: a read is sent again after any short-lived failure,
- *   a write only when it never reached the service (RetryableReadFailure, RequestNeverSent).
+ * - A call is sent again after any short-lived failure (RetryableFailure), even when it may have reached the
+ *   service: only reads and idempotent writes go through here. Each kind has its own retry, so its own metrics.
  * A 404 / 409 of the other service goes through untouched; any other failure ends as a 503.
  */
 @Slf4j
@@ -40,8 +40,9 @@ public class RemoteCalls {
         return run(readRetry, call);
     }
 
-    // A POST: sent again only if it never left, so the other side never does it twice
-    public <T> T write(Supplier<T> call) {
+    // A POST the other side does once however many times it receives it, e.g. thanks to an id chosen by this service.
+    // Never for another one: it is sent again even when its answer was lost
+    public <T> T idempotentWrite(Supplier<T> call) {
         return run(writeRetry, call);
     }
 

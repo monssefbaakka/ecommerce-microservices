@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { ApiError } from "../api/client";
 import { cartApi, orderApi } from "../api/endpoints";
 import type { Cart, CartItem } from "../api/types";
 import { useCart } from "../cart/CartContext";
@@ -50,7 +51,11 @@ export function CartPage() {
       update(null);
       navigate(`/orders/${order.id}`, { state: { placed: true } });
     } catch (cause) {
-      // 409: not enough stock any more for a line, the cart is unchanged
+      // 409: not enough stock any more for a line, or the cart changed in another tab. Nothing is ordered: the
+      // cart is read again, so the page shows what the next click would order
+      if (cause instanceof ApiError && cause.status === 409) {
+        cart.reload();
+      }
       setError(errorMessage(cause));
       setBusy(false);
     }

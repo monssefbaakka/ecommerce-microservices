@@ -229,7 +229,7 @@ class ProductServiceApiTest {
     }
 
     @Test
-    void retries_shouldComeFromApplicationYml_withTheirOwnRuleForReadsAndWrites() {
+    void retries_shouldComeFromApplicationYml_theSameForReadsAndIdempotentWrites() {
         RetryConfig reads = retries.retry("product-service-reads").getRetryConfig();
         RetryConfig writes = retries.retry("product-service-writes").getRetryConfig();
 
@@ -238,10 +238,9 @@ class ProductServiceApiTest {
             // 200 ms before the 2nd attempt, 400 ms before the 3rd
             assertThat(config.getIntervalBiFunction().apply(1, null)).isEqualTo(200L);
             assertThat(config.getIntervalBiFunction().apply(2, null)).isEqualTo(400L);
+            assertThat(config.getExceptionPredicate().test(FeignFailures.connectionReset())).isTrue();
+            assertThat(config.getExceptionPredicate().test(FeignFailures.readTimeout())).isFalse();
         }
-        assertThat(reads.getExceptionPredicate().test(FeignFailures.connectionReset())).isTrue();
-        assertThat(writes.getExceptionPredicate().test(FeignFailures.connectionReset())).isFalse();
-        assertThat(writes.getExceptionPredicate().test(FeignFailures.connectionRefused())).isTrue();
     }
 
     private static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder jsonError(int status, String body) {

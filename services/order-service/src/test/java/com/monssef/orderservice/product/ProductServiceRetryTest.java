@@ -32,6 +32,7 @@ class ProductServiceRetryTest {
 
     private static final String PRODUCTS = "/internal/products";
     private static final String RESERVATIONS = "/internal/stock/reservations";
+    private static final String RELEASES = "/internal/stock/releases";
 
     @RegisterExtension
     static WireMockExtension productService = WireMockExtension.newInstance()
@@ -88,22 +89,38 @@ class ProductServiceRetryTest {
     }
 
     @Test
-    void reserve_shouldNotSendAgain_whenProductServiceFails() {
-        // product-service may have reserved the stock before failing: a second request could reserve it twice
+    void reserve_shouldSendAgainUnderTheSameId_whenTheConnectionDrops() {
+        // product-service may have taken the units before the connection dropped: the id tells it not to take them twice
+        productService.stubFor(post(RESERVATIONS).inScenario("drop").whenScenarioStateIs(STARTED)
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)).willSetStateTo("up"));
+        productService.stubFor(post(RESERVATIONS).inScenario("drop").whenScenarioStateIs("up")
+                .willReturn(okJson("[{\"productId\":1,\"name\":\"iPhone 15\",\"price\":999.99,\"quantity\":2}]")));
+        UUID reservation = UUID.randomUUID();
+
+        assertThat(client.reserve(reservation, List.of(new StockLine(1L, 2)))).hasSize(1);
+        productService.verify(2, postRequestedFor(urlEqualTo(RESERVATIONS))
+                .withRequestBody(matchingJsonPath("$.reservationId", equalTo(reservation.toString()))));
+    }
+
+    @Test
+    void reserve_shouldGiveUpAfterThreeAttempts_with503() {
         productService.stubFor(post(RESERVATIONS).willReturn(serverError()));
 
         assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
                 .isInstanceOf(ServiceUnavailableException.class);
-        productService.verify(1, postRequestedFor(urlEqualTo(RESERVATIONS)));
+        // Exactly 3: the JDK client adds none of its own (sun.net.http.retryPost=false)
+        productService.verify(3, postRequestedFor(urlEqualTo(RESERVATIONS)));
     }
 
     @Test
-    void reserve_shouldNotSendAgain_whenTheConnectionDrops() {
-        productService.stubFor(post(RESERVATIONS).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+    void release_shouldSendAgain_whenProductServiceFailsOnce() {
+        productService.stubFor(post(RELEASES).inScenario("release").whenScenarioStateIs(STARTED)
+                .willReturn(serverError()).willSetStateTo("up"));
+        productService.stubFor(post(RELEASES).inScenario("release").whenScenarioStateIs("up").willReturn(noContent()));
 
-        assertThatThrownBy(() -> client.reserve(UUID.randomUUID(), List.of(new StockLine(1L, 2))))
-                .isInstanceOf(ServiceUnavailableException.class);
-        productService.verify(1, postRequestedFor(urlEqualTo(RESERVATIONS)));
+        client.release(UUID.randomUUID());
+
+        productService.verify(2, postRequestedFor(urlEqualTo(RELEASES)));
     }
 
     @Test

@@ -23,6 +23,10 @@ import java.util.UUID;
 /**
  * Turns the cart into an order, whose units are held in another database (product-service). The reservation is
  * recorded here before it is asked: whatever happens next, either the order is saved or the units go back.
+ * <p>
+ * No transaction is open during a call to product-service: a slow answer would hold a database connection for each
+ * order being placed, until none is left for the rest of the service. The cart is read first, its units reserved,
+ * then the order is saved in a short transaction, which checks under a lock that the cart is still the one reserved.
  */
 @Slf4j
 @Service
@@ -39,13 +43,21 @@ public class OrderPlacement {
     private final TransactionTemplate transactions;
 
     public OrderDTO placeOrder(String email) {
-        Attempt attempt = new Attempt(UUID.randomUUID());
-        pendingReservations.open(attempt.reservationId);
+        List<StockLine> cartLines = cartRepository.findByUserEmail(email)
+                .map(OrderPlacement::linesOf)
+                .orElseGet(List::of);
+        List<StockLine> ordered = withoutDeletedProducts(cartLines);
+        if (ordered.isEmpty()) {
+            throw emptyCart();
+        }
+        UUID reservationId = UUID.randomUUID();
+        pendingReservations.open(reservationId);
+        List<ReservedItem> reserved = reserve(reservationId, ordered);
         OrderDTO placed;
         try {
-            placed = transactions.execute(status -> place(email, attempt));
+            placed = transactions.execute(status -> save(email, cartLines, reservationId, reserved));
         } catch (RuntimeException e) {
-            undo(attempt);
+            giveBack(reservationId);
             throw e;
         }
         metrics.orderPlaced(); // once committed: a refused or failed order is not counted
@@ -53,83 +65,74 @@ public class OrderPlacement {
     }
 
     // product-service removes the units from the stock (all lines or none: 409 if one lacks stock) and gives the
-    // name and price to copy into the order. The cart stays locked until the commit, so a double click on
-    // "order" places only one order
-    private OrderDTO place(String email, Attempt attempt) {
-        Cart cart = cartRepository.findForUpdateByUserEmail(email)
-                .orElseThrow(OrderPlacement::emptyCart);
-        dropDeletedProducts(cart);
-        if (cart.getItems().isEmpty()) {
-            throw emptyCart();
+    // name and price to copy into the order
+    private List<ReservedItem> reserve(UUID reservationId, List<StockLine> lines) {
+        try {
+            return productClient.reserve(reservationId, lines);
+        } catch (ServiceUnavailableException e) {
+            // The units may have been taken all the same: left to the sweeper. product-service is down or slow,
+            // asking it again now would make the user wait for nothing
+            throw e;
+        } catch (ResponseStatusException e) {
+            close(reservationId); // 404 or 409: an answer, nothing was taken
+            throw e;
         }
-        List<StockLine> lines = cart.getItems().stream()
-                .map(item -> new StockLine(item.getProductId(), item.getQuantity()))
-                .toList();
-        List<ReservedItem> reserved = reserve(attempt, lines);
+    }
+
+    // The cart stays locked until the commit: of two clicks on "order", the second one finds it empty (400) and gives
+    // its units back. Changed since it was read (another tab), it is not what was reserved: 409, nothing is ordered
+    private OrderDTO save(String email, List<StockLine> cartLines, UUID reservationId, List<ReservedItem> reserved) {
+        Cart cart = cartRepository.findForUpdateByUserEmail(email)
+                .filter(locked -> !locked.getItems().isEmpty())
+                .orElseThrow(OrderPlacement::emptyCart);
+        if (!linesOf(cart).equals(cartLines)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The cart changed while the order was being placed: check it and order again");
+        }
         Order order = new Order(email);
-        order.setReservationId(attempt.reservationId);
+        order.setReservationId(reservationId);
         reserved.forEach(order::addItem);
         Order saved = orderRepository.saveAndFlush(order);
-        cart.getItems().clear(); // orphanRemoval deletes the cart lines
+        cart.getItems().clear(); // orphanRemoval deletes the cart lines, those of deleted products too
         events.placed(saved);
-        if (!pendingReservations.confirm(attempt.reservationId)) {
+        if (!pendingReservations.confirm(reservationId)) {
             throw new ServiceUnavailableException("Product service"); // took too long: released by the sweeper
         }
         return mapper.toDto(saved);
     }
 
-    private List<ReservedItem> reserve(Attempt attempt, List<StockLine> lines) {
-        attempt.state = State.UNKNOWN;
-        try {
-            List<ReservedItem> reserved = productClient.reserve(attempt.reservationId, lines);
-            attempt.state = State.RESERVED;
-            return reserved;
-        } catch (ServiceUnavailableException e) {
-            throw e; // the units may have been taken all the same
-        } catch (ResponseStatusException e) {
-            attempt.state = State.NOTHING_HELD; // 404 or 409: an answer, nothing was taken
-            throw e;
-        }
-    }
-
     // Best effort, the original failure is what the user gets: anything left open is swept later
-    private void undo(Attempt attempt) {
-        if (attempt.state == State.UNKNOWN) {
-            return; // product-service is down or slow: asking again now would make the user wait for nothing
-        }
+    private void giveBack(UUID reservationId) {
         try {
-            if (attempt.state == State.RESERVED) {
-                productClient.release(attempt.reservationId);
-            }
-            pendingReservations.close(attempt.reservationId);
+            productClient.release(reservationId);
+            pendingReservations.close(reservationId);
         } catch (RuntimeException e) {
-            log.warn("Reservation {} not released now, the sweeper will do it", attempt.reservationId, e);
+            log.warn("Reservation {} not released now, the sweeper will do it", reservationId, e);
         }
     }
 
-    // A product deleted in product-service since it was added simply leaves the cart, as the cart shows it
-    private void dropDeletedProducts(Cart cart) {
-        Map<Long, ProductInfo> products = productClient.findAll(cart.getProductIds());
-        cart.getItems().removeIf(item -> !products.containsKey(item.getProductId()));
+    // Best effort too: releasing a reservation that holds nothing is harmless
+    private void close(UUID reservationId) {
+        try {
+            pendingReservations.close(reservationId);
+        } catch (RuntimeException e) {
+            log.warn("Reservation {} not closed now, the sweeper will do it", reservationId, e);
+        }
+    }
+
+    // A product deleted in product-service since it was added is not ordered, as the cart no longer shows it
+    private List<StockLine> withoutDeletedProducts(List<StockLine> lines) {
+        Map<Long, ProductInfo> products = productClient.findAll(lines.stream().map(StockLine::productId).toList());
+        return lines.stream().filter(line -> products.containsKey(line.productId())).toList();
+    }
+
+    private static List<StockLine> linesOf(Cart cart) {
+        return cart.getItems().stream()
+                .map(item -> new StockLine(item.getProductId(), item.getQuantity()))
+                .toList();
     }
 
     private static ResponseStatusException emptyCart() {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart is empty");
-    }
-
-    private enum State {
-        NOTHING_HELD,
-        RESERVED,
-        UNKNOWN     // asked, no answer
-    }
-
-    private static final class Attempt {
-
-        private final UUID reservationId;
-        private State state = State.NOTHING_HELD;
-
-        private Attempt(UUID reservationId) {
-            this.reservationId = reservationId;
-        }
     }
 }
