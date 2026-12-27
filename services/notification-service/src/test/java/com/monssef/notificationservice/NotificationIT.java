@@ -143,6 +143,17 @@ class NotificationIT {
         Awaitility.await().atMost(WAIT).until(() -> inbox().get("total").asInt() == 1);
     }
 
+    // What infra/dlq.sh does once the cause is fixed: straight to the queue, its name as the routing key
+    @Test
+    void shouldSendTheEmail_whenTheEventIsReplayedFromTheDeadLetterQueue() throws Exception {
+        rabbitTemplate.send("", MessagingConfig.QUEUE, MessageBuilder
+                .withBody("{\"orderId\": 9, \"userEmail\": \"john@example.com\", \"total\": 10}".getBytes())
+                .setMessageId(UUID.randomUUID().toString()).setType("order.paid").build());
+
+        Awaitility.await().atMost(WAIT).until(() -> inbox().get("total").asInt() == 1);
+        assertThat(inbox().at("/messages/0/Subject").asString()).isEqualTo("Commande n°9 payée");
+    }
+
     @Test
     void http_shouldOnlyGiveTheHealthAndTheMetrics() throws Exception {
         mockMvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
@@ -160,6 +171,6 @@ class NotificationIT {
 
     private void publish(UUID eventId, String type, String body) {
         rabbitTemplate.send(MessagingConfig.EXCHANGE, type,
-                MessageBuilder.withBody(body.getBytes()).setMessageId(eventId.toString()).build());
+                MessageBuilder.withBody(body.getBytes()).setMessageId(eventId.toString()).setType(type).build());
     }
 }
