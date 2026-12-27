@@ -87,6 +87,7 @@ picture readable.
 | postgres | `postgres:16-alpine` | database | - | One instance, one database and one role per service, created by `infra/postgres/init-databases.sql` |
 | zipkin | `openzipkin/zipkin:3.6` | backend, monitoring | `127.0.0.1:9411` (through an SSH tunnel) | Receives the spans of the gateway and the services; keeps the last 100 000 in memory |
 | prometheus | `prom/prometheus:v3.15.1` | backend, monitoring | `127.0.0.1:9090` (through an SSH tunnel) | Scrapes `/actuator/prometheus` every 15 s, services found through Eureka; 15 days of history |
+| alertmanager | `prom/alertmanager:v0.28.1` | monitoring | `127.0.0.1:9093` (through an SSH tunnel) | Emails the alerts of Prometheus, when `ALERT_EMAIL_TO` and an SMTP server are set |
 | grafana | `grafana/grafana:13.1` | monitoring | `127.0.0.1:3001` (through an SSH tunnel) | Dashboard over Prometheus, traces of Zipkin in Explore; provisioned from `infra/grafana`, no volume |
 
 ### Networks
@@ -99,7 +100,7 @@ The Docker networks split who can reach whom, independently of the published por
 - **database**: PostgreSQL and the services that own a database. The gateway and Eureka are not on
   it.
 - **cache**: Redis and hr-sync-service, its only client.
-- **monitoring**: Grafana, Prometheus and Zipkin. Prometheus and Zipkin are also on backend, to scrape the
+- **monitoring**: Grafana, Prometheus, Alertmanager and Zipkin. Prometheus and Zipkin are also on backend, to scrape the
   applications and receive their spans; Grafana is only here, it reaches no service, Eureka or PostgreSQL.
 
 On a laptop (`infra/docker-compose.yml` alone) each service also publishes its port on the host, to call it
@@ -224,7 +225,7 @@ Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observabi
 | Layer | How it is protected |
 |---|---|
 | Transport | Caddy terminates HTTPS with a Let's Encrypt certificate it renews itself; HTTP is redirected |
-| Exposure | Only Caddy publishes a port on the server; Eureka, Zipkin, Prometheus and Grafana listen on the loopback, reached through an SSH tunnel |
+| Exposure | Only Caddy publishes a port on the server; Eureka, Zipkin, Prometheus, Alertmanager and Grafana listen on the loopback, reached through an SSH tunnel |
 | Identity | auth-service hashes passwords with BCrypt and signs a JWT (RS256, `sub` = email, `role`, 1 h) with a private key no other service has |
 | Brute force | The gateway lets each client IP address send 10 `login` / `register` requests in a row, then one every 6 s; past it, **429** without calling auth-service |
 | Authorization | Each service checks the signature, expiry and role of the token itself with the public key, which cannot sign, without a database call: the gateway forwards the `Authorization` header and checks nothing |

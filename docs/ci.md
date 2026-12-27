@@ -51,9 +51,12 @@ rate limit of `/api/auth/**` is raised so that the scenario's logins never get a
 On `main` the images are pushed by the Docker job, before this one ends; the [deploy](deployment.md) waits for the
 whole run, so a failing end-to-end test stops it.
 
+Then [e2e/dlq_replay.py](../e2e/dlq_replay.py) puts an event in a dead letter queue, waits for the email of the
+alert, and replays the event with `infra/dlq.sh` ([Dead letter queues](dead-letter-queues.md)).
+
 ## Compose job
 
-A separate job validates `infra/docker-compose.yml` with every service of the `app` profile (`docker compose config`), so that a broken Compose file fails the pull request rather than the next `docker compose up`. It does the same with `infra/docker-compose.ghcr.yml` merged over it, and fails if any service image is still a local build instead of a `ghcr.io` one. Then with the production override on top ([Deployment](deployment.md)): the job fails if any port other than Caddy's is published on every interface (Grafana, Prometheus and Zipkin included), and it also validates the Caddyfile and runs ShellCheck on `infra/deploy.sh`. The Prometheus configuration is checked by `promtool` from the Prometheus image of the Compose file, and every Grafana dashboard must be valid JSON whose panels only query a data source of `datasources.yml`.
+A separate job validates `infra/docker-compose.yml` with every service of the `app` profile (`docker compose config`), so that a broken Compose file fails the pull request rather than the next `docker compose up`. It does the same with `infra/docker-compose.ghcr.yml` merged over it, and fails if any service image is still a local build instead of a `ghcr.io` one. Then with the production override on top ([Deployment](deployment.md)): the job fails if any port other than Caddy's is published on every interface (Grafana, Prometheus, Alertmanager and Zipkin included), and it also validates the Caddyfile and runs ShellCheck on the scripts of `infra/`. The Prometheus configuration is checked by `promtool` from the Prometheus image of the Compose file, which also runs the tests of the alert rules; `amtool` checks the configuration Alertmanager starts with. And every Grafana dashboard must be valid JSON whose panels only query a data source of `datasources.yml`.
 
 ## Published images
 
