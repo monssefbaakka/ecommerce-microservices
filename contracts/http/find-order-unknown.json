@@ -1,0 +1,15 @@
+{
+  "description": "Unknown order: a 404 whose message is shown to the customer",
+  "provider": "order-service",
+  "consumer": "payment-service",
+  "request": {
+    "method": "GET",
+    "url": "/internal/orders/99"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "message": "Order with id 99 not found"
+    }
+  }
+}

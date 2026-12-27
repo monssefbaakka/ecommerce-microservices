@@ -1,0 +1,24 @@
+{
+  "description": "Not enough stock: a 409 whose message is shown to the customer",
+  "provider": "product-service",
+  "consumer": "order-service",
+  "request": {
+    "method": "POST",
+    "url": "/internal/stock/reservations",
+    "body": {
+      "reservationId": "7b0f3f3e-6b7c-4a55-9b5e-0f6f4c0f1a11",
+      "items": [
+        {
+          "productId": 1,
+          "quantity": 2
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "message": "Not enough stock for product 1 (iPhone 15): 1 left"
+    }
+  }
+}
