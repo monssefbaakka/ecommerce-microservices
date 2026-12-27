@@ -435,6 +435,10 @@ jobs:
       - name: Run the scenario
         run: python3 e2e/shop_scenario.py
 
+      # Same stack: events put in the dead letter queues, found by Prometheus, replayed with infra/dlq.sh
+      - name: Replay a dead letter queue
+        run: python3 e2e/dlq_replay.py
+
       # What happened in each container, readable in the run page, and every log kept as an artifact
       - name: Show the containers and their logs
         if: failure()
@@ -551,6 +555,27 @@ jobs:
           docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/config:ro" "$image" \
             check config /config/prometheus.yml
 
+      # Each alert on made-up metrics: it fires when it should, and only then (infra/prometheus/alerts.test.yml)
+      - name: Test the alert rules
+        run: |
+          image=$(sed -n 's/^ *image: *\(prom\/prometheus:.*\)$/\1/p' infra/docker-compose.yml)
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/config:ro" "$image" \
+            test rules /config/alerts.test.yml
+
+      # The configuration start.sh writes, checked by amtool: without email, with Mailpit, with a real SMTP server
+      # and a password full of characters YAML could misread
+      - name: Check the Alertmanager configuration
+        run: |
+          image=$(sed -n 's/^ *image: *\(prom\/alertmanager:.*\)$/\1/p' infra/docker-compose.yml)
+          check() {
+            docker run --rm --entrypoint /bin/sh -v "$PWD/infra/alertmanager:/etc/alertmanager:ro" "$@" \
+              "$image" /etc/alertmanager/start.sh check
+          }
+          check
+          check -e ALERT_EMAIL_TO=ops@example.com -e SMTP_HOST=mailpit -e SMTP_PORT=1025
+          check -e ALERT_EMAIL_TO=ops@example.com -e SMTP_HOST=smtp.example.com -e SMTP_STARTTLS=true \
+            -e SMTP_USERNAME=shop -e SMTP_PASSWORD="it's: \"# {odd}\\"
+
       # The Grafana files are loaded at each start: a dashboard that is not valid JSON, or a panel that queries
       # a data source not provisioned, would only show up as an empty dashboard
       - name: Check the Grafana dashboards and data sources
@@ -568,9 +593,9 @@ jobs:
             echo "$dashboard: $(jq '[.panels[] | select(.type != "row")] | length' "$dashboard") panels"
           done
 
-      # The script run on the server over SSH: plain POSIX sh, checked by ShellCheck (installed on the runners)
-      - name: Check deploy.sh
-        run: shellcheck infra/deploy.sh
+      # The scripts run on the server: plain POSIX sh, checked by ShellCheck (installed on the runners)
+      - name: Check the shell scripts
+        run: shellcheck infra/deploy.sh infra/dlq.sh infra/alertmanager/start.sh
 
       # init-databases.sql on a real PostgreSQL, run a second time like deploy.sh does, then each role against each
       # database: it creates a table in its own one, and cannot even connect to the others. Through the network
