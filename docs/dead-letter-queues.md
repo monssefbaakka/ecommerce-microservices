@@ -7,7 +7,7 @@ event waits there, and the alert `DeadLetters` is sent after a minute
 
 | Queue | What has not happened |
 |---|---|
-| `order-service.payment-succeeded` | An order paid by its customer is still `PENDING`. **The most urgent**: it expires, and is refunded |
+| `order-service.payment-succeeded` | An order paid by its customer is still `PENDING`. **The most urgent**: once the order has expired, the replay can only refund it |
 | `payment-service.payment-rejected` | A customer charged for a cancelled order is not refunded |
 | `product-service.order-cancelled` | The units of a cancelled order are not back in stock |
 | `notification-service.events` | An email was not sent |
