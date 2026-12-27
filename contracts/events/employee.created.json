@@ -1,0 +1,20 @@
+{
+  "type": "employee.created",
+  "producer": "hr-service",
+  "consumers": [
+    "notification-service",
+    "hr-sync-service"
+  ],
+  "payload": {
+    "eventVersion": 1,
+    "employeeNumber": "E-2",
+    "employeeEmail": "amina@example.com",
+    "employeeFirstName": "Amina",
+    "employeeLastName": "Benali",
+    "hireDate": "2026-12-01",
+    "positionTitle": "Comptable",
+    "departmentName": "Finance",
+    "departmentCode": "FIN",
+    "managerEmployeeNumber": "E-1"
+  }
+}

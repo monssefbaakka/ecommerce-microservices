@@ -1,0 +1,12 @@
+{
+  "type": "order.payment-rejected",
+  "producer": "order-service",
+  "consumers": [
+    "payment-service"
+  ],
+  "payload": {
+    "orderId": 7,
+    "paymentId": 3,
+    "reason": "Order 7 is CANCELLED"
+  }
+}

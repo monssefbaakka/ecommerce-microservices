@@ -1,0 +1,12 @@
+{
+  "type": "payment.succeeded",
+  "producer": "payment-service",
+  "consumers": [
+    "order-service"
+  ],
+  "payload": {
+    "paymentId": 3,
+    "orderId": 7,
+    "amount": 1999.98
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "payment.refunded",
+  "producer": "payment-service",
+  "consumers": [
+    "notification-service"
+  ],
+  "payload": {
+    "orderId": 7,
+    "userEmail": "john@example.com",
+    "amount": 1999.98
+  }
+}
