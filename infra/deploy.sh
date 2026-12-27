@@ -57,6 +57,10 @@ fi
 
 echo "$tag" > .deployed-tag
 
+# A file mounted in a container that only changed in infra/ does not recreate it: restarted, these two read the
+# alert rules and the start script of this version. The metrics and the silences are in volumes
+compose restart prometheus alertmanager || echo "The alert rules may be those of the previous version" >&2
+
 # Images no container uses and older than a week: the disk does not fill up with every version of main,
 # and the last ones stay here for a quick roll back
 docker image prune --all --force --filter "until=168h" > /dev/null
