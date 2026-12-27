@@ -145,6 +145,16 @@ services:
     ports: !override
       - "127.0.0.1:9090:9090"
 
+  # Alertmanager UI on the server's loopback only: "ssh -L 9093:localhost:9093 <user>@<server>". No email until
+  # ALERT_EMAIL_TO and SMTP_HOST are set in infra/.env
+  alertmanager:
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+    ports: !override
+      - "127.0.0.1:9093:9093"
+
   # Grafana on the server's loopback only: "ssh -L 3001:localhost:3001 <user>@<server>", then
   # http://localhost:3001 on your machine. No dev default for the admin password here
   grafana:
