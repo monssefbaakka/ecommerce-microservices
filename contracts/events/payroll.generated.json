@@ -1,0 +1,13 @@
+{
+  "type": "payroll.generated",
+  "producer": "hr-service",
+  "consumers": [
+    "notification-service"
+  ],
+  "payload": {
+    "employeeEmail": "amina@example.com",
+    "employeeFirstName": "Amina",
+    "year": 2026,
+    "month": 12
+  }
+}

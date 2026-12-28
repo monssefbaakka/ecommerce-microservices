@@ -1,0 +1,13 @@
+{
+  "type": "employee.terminated",
+  "producer": "hr-service",
+  "consumers": [
+    "notification-service"
+  ],
+  "payload": {
+    "eventVersion": 1,
+    "employeeEmail": "amina@example.com",
+    "employeeFirstName": "Amina",
+    "terminationDate": "2030-06-30"
+  }
+}

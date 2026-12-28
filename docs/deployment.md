@@ -114,6 +114,7 @@ cat .env   # note the ADMIN_PASSWORD and the GRAFANA_ADMIN_PASSWORD
 | `GRAFANA_ADMIN_PASSWORD` | Required. Password of the `admin` account of Grafana. Grafana keeps no state: a new value applies at the next restart of its container |
 | `DOMAIN` | The domain served over HTTPS. Not set: plain HTTP on port 80 (to test with the IP address only) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional. An ADMIN account created at startup, to manage the catalog |
+| `ALERT_EMAIL_TO` | Optional. Who gets the [alerts](observability.md#alerts-prometheus-and-alertmanager) by email. Needs the SMTP server of notification-service (`SMTP_HOST`...) |
 | `DEMO_DATA` | Optional, `false` on a server. `true` fills an empty catalog and creates the test account `demo@example.com`, whose password is public: for a public demo only |
 
 The other variables of [.env.example](../infra/.env.example) work the same as locally.
@@ -279,20 +280,23 @@ docker stats                              # memory and CPU of each container
 docker exec -it ecommerce-postgres psql -U ecommerce -d order_db
 ```
 
-The Eureka dashboard, Grafana, Prometheus and Zipkin only listen on the server's loopback. One SSH tunnel opens
-all four on your machine:
+The Eureka dashboard, Grafana, Prometheus, Alertmanager and Zipkin only listen on the server's loopback. One SSH tunnel
+opens all five on your machine:
 
 ```bash
-ssh -L 8761:localhost:8761 -L 3001:localhost:3001 -L 9090:localhost:9090 -L 9411:localhost:9411 deploy@203.0.113.10
+ssh -L 8761:localhost:8761 -L 3001:localhost:3001 -L 9090:localhost:9090 -L 9093:localhost:9093 -L 9411:localhost:9411 deploy@203.0.113.10
 ```
 
 then `http://localhost:3001` (Grafana, `admin` / `GRAFANA_ADMIN_PASSWORD`), `http://localhost:9090/targets`
-(Prometheus: every application should be `UP`), `http://localhost:9411` (Zipkin) and `http://localhost:8761`
+(Prometheus: every application should be `UP`), `http://localhost:9093` (Alertmanager), `http://localhost:9411` (Zipkin) and `http://localhost:8761`
 (Eureka). The services' Actuator endpoints are not reachable from the internet (the gateway does not route
 `/actuator/**`).
 
 To find the trace of a failed request: the trace id is the first value between brackets after the service name
 in its log lines (`docker logs ecommerce-order-service | grep ERROR`), to paste in the search box of Zipkin.
+
+An event that could not be handled is in a dead letter queue: `./dlq.sh list`, then
+[Dead letter queues](dead-letter-queues.md).
 
 The containers restart by themselves after a crash or a reboot of the server (`restart: unless-stopped`).
 

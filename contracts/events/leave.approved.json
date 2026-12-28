@@ -1,0 +1,15 @@
+{
+  "type": "leave.approved",
+  "producer": "hr-service",
+  "consumers": [
+    "notification-service"
+  ],
+  "payload": {
+    "employeeEmail": "amina@example.com",
+    "employeeFirstName": "Amina",
+    "leaveTypeName": "Congé annuel",
+    "startDate": "2030-02-04",
+    "endDate": "2030-02-08",
+    "daysCount": 5
+  }
+}

@@ -30,7 +30,8 @@ docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
 | `ecommerce-discovery-server` | `http://localhost:8761` | Eureka dashboard |
 | `ecommerce-postgres` | `localhost:5432` | PostgreSQL |
 | `ecommerce-grafana` | `http://localhost:3001` | Dashboards (`admin` / `admin` in dev), see [observability.md](observability.md) |
-| `ecommerce-prometheus` | `http://localhost:9090` | Metrics history and queries |
+| `ecommerce-prometheus` | `http://localhost:9090` | Metrics history, queries and alert rules |
+| `ecommerce-alertmanager` | `http://localhost:9093` | Sends the alerts by email, to Mailpit |
 | `ecommerce-zipkin` | `http://localhost:9411` | Traces: one per request, across the services |
 
 `--wait` returns once every container is `healthy`, i.e. answers on `/actuator/health/readiness` (`docker ps` shows the same status). The services wait for Eureka and PostgreSQL, the gateway starts last, once all of them are healthy: when the command returns, the first request through `:8090` gets an answer, not a 503 from a service still starting (about 1 min, plus the build the first time). Each one has its own database (`auth_db`, `product_db`, `order_db`, `payment_db`), owned by a PostgreSQL role of its own (`auth_service`...), both created by `infra/postgres/init-databases.sql` the first time the volume starts. With a volume created before the roles, the services stop on `password authentication failed for user "auth_service"`: start PostgreSQL alone and run the script once, the data is kept (`docker compose -f infra/docker-compose.yml up -d --wait postgres`, then `docker exec ecommerce-postgres psql -X -v ON_ERROR_STOP=1 -U ecommerce -d ecommerce -f /docker-entrypoint-initdb.d/init-databases.sql`). Or start again from empty databases: `docker compose -f infra/docker-compose.yml down -v` (it deletes the data). Without `--profile app`, Compose only starts PostgreSQL, for [a service run without Docker](#run-a-service-without-docker).
@@ -43,7 +44,7 @@ The containers do not share one network. Each joins only the ones it needs:
 | `ecommerce-database` | PostgreSQL and the four services | Only the containers that own a database reach PostgreSQL |
 | `ecommerce-edge` | the gateway and the frontend (and Caddy on the server) | The public side: the frontend reaches the gateway, nothing behind it |
 | `ecommerce-cache` | Redis and hr-sync-service | Only its client reaches Redis |
-| `ecommerce-monitoring` | Grafana, Prometheus and Zipkin | Grafana queries the other two, and reaches no service, Eureka or PostgreSQL |
+| `ecommerce-monitoring` | Grafana, Prometheus, Alertmanager, Zipkin and Mailpit | Prometheus sends its alerts to Alertmanager, which emails them to Mailpit. Grafana queries Prometheus and Zipkin, and reaches no service, Eureka or PostgreSQL |
 
 The gateway, the public entry point, and Eureka cannot even resolve the `postgres` host name: `docker exec ecommerce-api-gateway wget -qO- -T 2 http://postgres:5432` answers `bad address`. The published ports (`8090`, `5432`...) are not affected: the host still reaches every container.
 
@@ -131,6 +132,12 @@ The tests sign their tokens with their own key, from `src/test/resources/config/
 | payment-service | JWT check, simulated card, payment rules (`PAID` set in order-service on success, declined attempts kept, owner checked, 404 / 409 / 503), order-service Feign client against a fake order-service in WireMock (`SERVICE` token sent, 404 / 409 passed on, 503 when it fails, rejects the token, drops the connection, answers after the read timeout or is not registered), retries (reads up to 3 times, "mark paid" never twice, not after a timeout, the live instance reached when the other one is down), circuit breaker (opens after 5 failed calls, ignores 409, closes again, read from `application.yml`), `payments` counter by outcome (nothing counted when order-service refuses "mark paid"), error decoder, `ErrorResponse` bodies; `*IT` on PostgreSQL with Testcontainers and an in-memory order-service (payment flow, double payment stopped by the advisory lock, Actuator with `metrics` for ADMIN only, OpenAPI) |
 | api-gateway | Routing to every service against stub services, 404 without route (no catch-all), 503 when a service is not registered or not answering, 504 when it answers after the response timeout, Actuator (no `metrics`: no JWT check in the gateway) |
 
+### Contract tests
+
+The `*Contract*Test` classes check that the services still understand each other, on the files of
+[contracts/](../contracts) that both sides read: the `/internal` calls and the events. No Docker needed. A change in
+one of them, or a new call or event: [contracts/README.md](../contracts/README.md).
+
 ### End-to-end test
 
 The tests above check one service at a time, its neighbours replaced by WireMock or an in-memory fake.
@@ -156,6 +163,9 @@ python3 e2e/shop_scenario.py    # on Windows: python e2e/shop_scenario.py
 It needs only Python 3.10 or later, no package. Each run creates its own customer, category and product: it can
 be run again on the same stack, but it leaves them in the databases. Exit code 1 at the first failed check, with
 the request and the answer. The CI runs it on every pull request ([End-to-end job](ci.md#end-to-end-job)).
+
+`python3 e2e/dlq_replay.py`, on the same stack, checks the [dead letter queues](dead-letter-queues.md): the alert
+email of an event nobody handled, and its replay. About two minutes.
 
 ## Frontend
 
@@ -227,7 +237,7 @@ Pages reload on each save. `API_URL=https://shop.example.com npm run dev` points
 │   ├── caddy/       Caddyfile: HTTPS entry point of the server
 │   ├── grafana/     data sources (provisioning/) and dashboards (dashboards/), loaded at each start
 │   ├── postgres/    init-databases.sql: one database and one role per service
-│   └── prometheus/  prometheus.yml: what Prometheus scrapes (services found through Eureka)
+│   └── prometheus/  prometheus.yml: what Prometheus scrapes (services found through Eureka); alerts.yml and its tests
 ├── e2e/             shop_scenario.py: end-to-end test of the stack started by Docker Compose
 ├── docs/            architecture, decisions (adr/), API, services, database, CI, deployment, observability
 └── .github/         CI and deploy workflows (workflows/), issue and pull request templates

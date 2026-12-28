@@ -1,0 +1,28 @@
+{
+  "description": "An employee read in SAP is created or updated by number",
+  "provider": "hr-service",
+  "consumer": "hr-sync-service",
+  "request": {
+    "method": "PUT",
+    "url": "/internal/employees/E002",
+    "body": {
+      "firstName": "Salma",
+      "lastName": "Idrissi",
+      "email": "salma.idrissi@example.com",
+      "hireDate": "2024-03-01",
+      "departmentCode": "FIN",
+      "departmentName": "Finance",
+      "positionTitle": "Comptable",
+      "managerNumber": "E001",
+      "terminationDate": null
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "employeeId": 12,
+      "employeeNumber": "E002",
+      "outcome": "CREATED"
+    }
+  }
+}

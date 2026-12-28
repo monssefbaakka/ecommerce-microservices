@@ -1,0 +1,18 @@
+{
+  "description": "Owner, status and total of the order to pay",
+  "provider": "order-service",
+  "consumer": "payment-service",
+  "request": {
+    "method": "GET",
+    "url": "/internal/orders/7"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": 7,
+      "userEmail": "john@example.com",
+      "status": "PENDING",
+      "total": 1999.98
+    }
+  }
+}

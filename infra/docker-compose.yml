@@ -100,6 +100,8 @@ services:
       - "5672:5672"
       - "15672:15672"
     volumes:
+      # The plugins of the image, and the shovel, which moves the events out of a dead letter queue (dlq.sh)
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
@@ -119,7 +121,8 @@ services:
     profiles: ["app"]
     restart: unless-stopped
     networks:
-      - messaging
+      - messaging    # notification-service
+      - monitoring   # Alertmanager
     ports:
       - "8025:8025"
     deploy:
@@ -513,8 +516,11 @@ services:
       # Whichever comes first: older values are deleted past 15 days or 1 GB on disk
       - --storage.tsdb.retention.time=15d
       - --storage.tsdb.retention.size=1GB
+      # The address written in the alert emails, instead of the id of the container
+      - --web.external-url=http://localhost:9090
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     configs:
       - source: metrics-username
@@ -524,7 +530,7 @@ services:
     networks:
       - backend      # Eureka and the services it scrapes
       - messaging    # RabbitMQ, which it scrapes too
-      - monitoring   # Grafana, which queries it
+      - monitoring   # Grafana, which queries it, and Alertmanager, which it sends the alerts to
     ports:
       - "9090:9090"
     # BusyBox wget ships with the image
@@ -537,6 +543,41 @@ services:
       resources:
         limits:
           memory: 512M
+    logging: *logging
+
+  # Sends the alerts of Prometheus (infra/prometheus/alerts.yml) by email, grouped, and again when they end. UI on
+  # http://localhost:9093 (silences). Locally the emails go to Mailpit, like those of the shop
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: ecommerce-alertmanager
+    profiles: ["app"]
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]   # writes the configuration from the variables below
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-ops@example.com}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      # Optional, set in infra/.env, the same as for notification-service
+      SMTP_USERNAME:
+      SMTP_PASSWORD:
+      SMTP_STARTTLS:
+      EMAIL_FROM:
+    volumes:
+      - ./alertmanager/start.sh:/etc/alertmanager/start.sh:ro
+      - alertmanager_data:/alertmanager
+    networks:   # Prometheus and Mailpit only
+      - monitoring
+    ports:
+      - "9093:9093"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9093/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 64M
     logging: *logging
 
   # Dashboards on http://localhost:3001 (admin / GRAFANA_ADMIN_PASSWORD, "admin" in dev): the "E-commerce
@@ -585,7 +626,7 @@ services:
 # - database:   PostgreSQL and the containers that own a database in it
 # - messaging:  RabbitMQ and the containers that publish or read events (and Prometheus)
 # - edge:       the public side, the gateway and the frontend (and Caddy on the server)
-# - monitoring: Grafana, Prometheus and Zipkin
+# - monitoring: Grafana, Prometheus, Alertmanager and Zipkin (and Mailpit)
 # The gateway and Eureka are on neither "database" nor "messaging": a flaw in the public entry point cannot
 # reach PostgreSQL or RabbitMQ.
 # The frontend is only on "edge": it reaches the gateway, nothing behind it.
@@ -608,6 +649,7 @@ volumes:
   postgres_data:
   prometheus_data:   # the metrics history: kept across restarts and deploys
   rabbitmq_data:     # the events not handled yet
+  alertmanager_data: # the silences, and which alerts were already sent
 
 # Files mounted into the containers, written by Docker Compose from the variables (and their dev defaults)
 configs:

@@ -1,0 +1,20 @@
+{
+  "type": "order.cancelled",
+  "producer": "order-service",
+  "consumers": [
+    "product-service",
+    "notification-service"
+  ],
+  "payload": {
+    "orderId": 7,
+    "userEmail": "john@example.com",
+    "reason": "EXPIRED",
+    "reservationId": "7b0f3f3e-6b7c-4a55-9b5e-0f6f4c0f1a11",
+    "items": [
+      {
+        "productId": 1,
+        "quantity": 2
+      }
+    ]
+  }
+}

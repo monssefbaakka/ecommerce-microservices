@@ -1,0 +1,29 @@
+{
+  "description": "The units of an order are taken from the stock; name and price are copied into the order",
+  "provider": "product-service",
+  "consumer": "order-service",
+  "request": {
+    "method": "POST",
+    "url": "/internal/stock/reservations",
+    "body": {
+      "reservationId": "7b0f3f3e-6b7c-4a55-9b5e-0f6f4c0f1a11",
+      "items": [
+        {
+          "productId": 1,
+          "quantity": 2
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": [
+      {
+        "productId": 1,
+        "name": "iPhone 15",
+        "price": 999.99,
+        "quantity": 2
+      }
+    ]
+  }
+}

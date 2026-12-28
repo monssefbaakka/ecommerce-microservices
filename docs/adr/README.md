@@ -15,6 +15,7 @@ links back.
 | [0007](0007-retire-the-first-application.md) | Retire the first application | Accepted | #124 |
 | [0008](0008-rs256-user-tokens-and-a-separate-service-key.md) | RS256 user tokens, and a separate key for the SERVICE tokens | Accepted | #137 |
 | [0009](0009-short-transactions-and-retried-idempotent-writes.md) | No transaction during a remote call, and idempotent writes sent again | Accepted | |
+| [0010](0010-contracts-as-shared-files.md) | Contracts between the services as files read by the tests of both sides | Accepted | |
 
 To add one, copy the layout of the last file (title, status, date, issue, then *Context*, *Decision*,
 *Alternatives not chosen* when there were some, *Consequences*), take the next number and add a row here. See

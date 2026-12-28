@@ -128,7 +128,7 @@ Taken on the local stack, with the demo data and generated traffic.
 | Security | Spring Security, JWT (jjwt, RS256), BCrypt |
 | Database | PostgreSQL 16, one database per service, Flyway |
 | Tests | JUnit 5, Mockito, MockMvc, Testcontainers 2, WireMock, JaCoCo; Vitest for the frontend |
-| Observability | Spring Boot Actuator, Micrometer, Micrometer Tracing (Brave) and Zipkin, Prometheus, Grafana |
+| Observability | Spring Boot Actuator, Micrometer, Micrometer Tracing (Brave) and Zipkin, Prometheus, Alertmanager, Grafana |
 | Frontend | React 19, TypeScript, Vite, React Router, served by nginx |
 | Delivery | Docker, Docker Compose, GitHub Actions, GitHub Container Registry, Caddy (HTTPS, Let's Encrypt) |
 | API docs | OpenAPI 3 / Swagger UI on each service |
@@ -149,7 +149,8 @@ docker compose -f infra/docker-compose.yml --profile app up -d --build --wait
 | http://localhost:9411 | Zipkin |
 | http://localhost:8761 | Eureka dashboard |
 | http://localhost:15672 | RabbitMQ management (`ecommerce` / `ecommerce`) |
-| http://localhost:8025 | Mailpit, the emails sent by notification-service |
+| http://localhost:8025 | Mailpit, the emails sent by notification-service and the alerts |
+| http://localhost:9093 | Alertmanager, the alerts of Prometheus |
 
 The catalog starts with 20 demo products. Log in with `demo@example.com` / `demo-password` to order.
 
@@ -170,7 +171,9 @@ or run the tests, see [development](docs/development.md).
 | [Development](docs/development.md) | Running the stack or one service, tests, frontend, project structure |
 | [CI](docs/ci.md) | What each job checks, the published images and their tags |
 | [Deployment](docs/deployment.md) | Setting up the server, the first deploy, roll back, backups |
-| [Observability](docs/observability.md) | Following a request in Zipkin, Prometheus, the Grafana dashboard |
+| [Observability](docs/observability.md) | Following a request in Zipkin, Prometheus, the alerts, the Grafana dashboard |
+| [Dead letter queues](docs/dead-letter-queues.md) | An event no service could handle: finding why, replaying it |
+| [Contracts](contracts/README.md) | What the services rely on in each other, checked by the tests of both sides |
 
 ## Roadmap
 

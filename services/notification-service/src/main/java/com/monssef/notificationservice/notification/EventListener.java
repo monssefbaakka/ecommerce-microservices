@@ -28,7 +28,8 @@ public class EventListener {
     @RabbitListener(queues = MessagingConfig.QUEUE)
     @Transactional
     public void onEvent(Message message) {
-        String type = message.getMessageProperties().getReceivedRoutingKey();
+        // Not the routing key: an event replayed from the dead letter queue comes with the name of the queue there
+        String type = message.getMessageProperties().getType();
         UUID eventId = UUID.fromString(message.getMessageProperties().getMessageId());
         Email email = composer.compose(type, objectMapper.readTree(message.getBody()));
         int inserted = jdbcTemplate.update("INSERT INTO notifications (event_id, type, recipient, subject, created_at) "
