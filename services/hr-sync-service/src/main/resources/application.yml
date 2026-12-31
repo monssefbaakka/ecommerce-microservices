@@ -131,6 +131,12 @@ resilience4j:
         # Refused, dropped, 5xx, not in Eureka yet: never a timeout, a 400, a 404 or a 409
         retry-exception-predicate: com.monssef.hrsyncservice.client.RetryableFailure
 
+processed-events:
+  # The ids of the events already handled are kept this long. Longer than the outbox of the sender keeps an event
+  # (7 days), and than an event may wait in a queue or a dead letter queue: delivered again later, it would be
+  # handled twice
+  retention: 30d
+
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
   swagger-ui:
