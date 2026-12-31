@@ -87,7 +87,7 @@ services:
   # queues, and the dead letter queues (.dlq) where the events that keep failing end up.
   # A broker down loses nothing: the events wait in the outbox of the service that wrote them
   rabbitmq:
-    image: rabbitmq:4.1-management-alpine
+    image: rabbitmq:4.3-management-alpine
     container_name: ecommerce-rabbitmq
     hostname: rabbitmq   # the data folder is named after it: without it, the queues are lost with the container
     restart: unless-stopped
@@ -116,7 +116,7 @@ services:
 
   # Local SMTP server that delivers nothing: the emails of notification-service are read on http://localhost:8025
   mailpit:
-    image: axllent/mailpit:v1.27
+    image: axllent/mailpit:v1.35
     container_name: ecommerce-mailpit
     profiles: ["app"]
     restart: unless-stopped
@@ -352,7 +352,7 @@ services:
   # infra/wiremock (six employees on two pages, their departments and job codes). Requests it received on
   # http://localhost:8089/__admin/requests
   wiremock:
-    image: wiremock/wiremock:3.13.2
+    image: wiremock/wiremock:3.13.3-1
     container_name: ecommerce-wiremock
     profiles: ["app"]
     restart: unless-stopped
@@ -506,7 +506,7 @@ services:
   # Reads the metrics of the services every 15 s (infra/prometheus/prometheus.yml), finds
   # the services through Eureka, and keeps 15 days of history. Query UI on http://localhost:9090
   prometheus:
-    image: prom/prometheus:v3.15.1
+    image: prom/prometheus:v3.17.0
     container_name: ecommerce-prometheus
     profiles: ["app"]
     restart: unless-stopped
@@ -548,7 +548,7 @@ services:
   # Sends the alerts of Prometheus (infra/prometheus/alerts.yml) by email, grouped, and again when they end. UI on
   # http://localhost:9093 (silences). Locally the emails go to Mailpit, like those of the shop
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     container_name: ecommerce-alertmanager
     profiles: ["app"]
     restart: unless-stopped
@@ -585,7 +585,7 @@ services:
   # infra/grafana (data sources, dashboards), loaded at each start: no volume, a change made in the UI only
   # lasts until the next restart, export it into its JSON file to keep it
   grafana:
-    image: grafana/grafana:13.1
+    image: grafana/grafana:13.4
     container_name: ecommerce-grafana
     profiles: ["app"]
     restart: unless-stopped
