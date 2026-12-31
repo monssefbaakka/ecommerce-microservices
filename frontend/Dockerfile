@@ -14,7 +14,7 @@ COPY src src
 RUN npm run build
 
 # Stage 2: only the built files, served by nginx. The official image, rebuilt soon after each security fix
-FROM nginx:1.30-alpine
+FROM nginx:1.31-alpine
 
 # Never run as root: the "nginx" user (uid 101) gets the folders nginx writes to, and the port is above 1024
 RUN sed -i -e '/^user /d' -e 's|^pid .*|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf \
