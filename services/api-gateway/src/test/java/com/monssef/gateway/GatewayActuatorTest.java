@@ -47,7 +47,7 @@ class GatewayActuatorTest {
                 .expectStatus().isNotFound();
     }
 
-    // No JWT check in the gateway: its metrics would be public, so they are not exposed at all
+    // No JWT check in the gateway, so no ADMIN to open it to: Prometheus reads /actuator/prometheus instead
     @Test
     void metricsEndpoint_shouldNotBeExposed() {
         client.get().uri("/actuator/metrics")
