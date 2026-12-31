@@ -1,0 +1,44 @@
+name: CodeQL
+
+# Looks for security bugs in the code itself (injection, secrets in logs, unsafe workflows...): what the tests do
+# not look for, and the image scan of the CI cannot see. Results: Security tab, and on the lines of the pull request
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays: new rules find old bugs
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write   # sends the results to the Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [java-kotlin, javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@v5
+
+      # build-mode none: the nine Maven projects are read without being compiled, the CI already does that
+      - name: Set up CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
