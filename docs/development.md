@@ -205,7 +205,7 @@ Pages reload on each save. `API_URL=https://shop.example.com npm run dev` points
 
 ### In a container
 
-[frontend/Dockerfile](../frontend/Dockerfile) builds the app with Node.js, then keeps only the static files and nginx (unprivileged image: never root, port 8080, about 26 MB). [frontend/nginx/default.conf.template](../frontend/nginx/default.conf.template) answers `index.html` for every route of the app (a reload on `/orders/12` works), lets the browser keep the hashed assets for a year, and forwards `/api/**` to `API_GATEWAY_URL` (`http://api-gateway:8090` by default), looking up the address of the gateway again every 10 s so that recreating the gateway does not break it. On the server, Caddy sends `/api/**` to the gateway itself and only the pages to this container.
+[frontend/Dockerfile](../frontend/Dockerfile) builds the app with Node.js, then keeps only the static files and nginx (official image, run as the `nginx` user: never root, port 8080). [frontend/nginx/default.conf.template](../frontend/nginx/default.conf.template) answers `index.html` for every route of the app (a reload on `/orders/12` works), lets the browser keep the hashed assets for a year, and forwards `/api/**` to `API_GATEWAY_URL` (`http://api-gateway:8090` by default), looking up the address of the gateway again every 10 s so that recreating the gateway does not break it. On the server, Caddy sends `/api/**` to the gateway itself and only the pages to this container.
 
 ## Project structure
 
