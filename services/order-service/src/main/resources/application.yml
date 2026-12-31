@@ -65,6 +65,12 @@ outbox:
   poll-interval: ${OUTBOX_POLL_INTERVAL:500ms}   # how long an event waits at most before it is published
   retention: 7d                         # published events are kept this long, to look into a problem
 
+processed-events:
+  # The ids of the events already handled are kept this long. Longer than the outbox of the sender keeps an event
+  # (7 days), and than an event may wait in a queue or a dead letter queue: delivered again later, it would be
+  # handled twice
+  retention: 30d
+
 springdoc:
   default-produces-media-type: application/json   # instead of */* on every response
   swagger-ui:
