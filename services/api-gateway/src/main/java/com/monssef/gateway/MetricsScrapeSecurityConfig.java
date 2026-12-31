@@ -34,7 +34,6 @@ public class MetricsScrapeSecurityConfig {
                 (exchange, error) -> Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         return http
                 .securityMatcher(new PathPatternParserServerWebExchangeMatcher("/actuator/prometheus"))
-                .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .logout(ServerHttpSecurity.LogoutSpec::disable)
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance()) // no session
