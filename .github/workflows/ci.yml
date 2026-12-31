@@ -342,6 +342,36 @@ jobs:
             echo "| \`$user\` | \`${healthcheck//|/$escaped}\` | $size |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The packages of the base image and the libraries of the jar, against the public lists of vulnerabilities.
+      # Only those a new version fixes: nothing can be done about the others. A critical one fails the job, the
+      # high ones are listed in the summary. The scanner is pinned by digest, and reads the image from a file: a
+      # tag can be moved to a malicious version (it happened to Trivy in March 2026), and it needs no access to Docker
+      - name: Scan the image for known vulnerabilities
+        env:
+          TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan"
+          docker save "$IMAGE:${{ steps.meta.outputs.version }}" -o "$RUNNER_TEMP/scan/image.tar"
+          scan() {
+            docker run --rm -v "$RUNNER_TEMP/scan:/scan" "$TRIVY" image --input /scan/image.tar \
+              --cache-dir /scan/cache --quiet --scanners vuln --ignore-unfixed "$@"
+          }
+          scan --severity HIGH,CRITICAL --format json --output /scan/report.json
+          {
+            echo
+            echo "Vulnerabilities with a fix (high and critical):"
+            echo
+            jq -r '[.Results[]?.Vulnerabilities[]?] | unique_by(.VulnerabilityID + .PkgName)
+              | if length == 0 then "none" else "| Severity | Id | Package | Installed | Fixed in |", "|---|---|---|---|---|",
+                (.[] | "| \(.Severity) | \(.VulnerabilityID) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) |") end' \
+              "$RUNNER_TEMP/scan/report.json"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          critical=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' "$RUNNER_TEMP/scan/report.json")
+          if [ "$critical" -ne 0 ]; then
+            echo "::error::$critical critical vulnerability(ies) with a fix in ecommerce-${{ matrix.name }}"
+            exit 1
+          fi
+
       # Only an image that passed the checks above is published, and never from a pull request.
       # Same Dockerfile, tags and cache as the build above: every layer is already in the cache,
       # nothing is compiled again, the layers are only sent to the registry
