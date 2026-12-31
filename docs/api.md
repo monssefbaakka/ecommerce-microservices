@@ -532,4 +532,6 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8083/actuator/metrics/or
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8084/actuator/metrics/payments?tag=status:declined"
 ```
 
-The gateway and Eureka check no token: their metrics would be public, so they are not exposed (**404**). The gateway does not route `/actuator/**`: from `:8090`, the metrics of the services stay out of reach.
+The gateway counts what it answers itself, which no service sees: `spring.cloud.gateway.requests`, by route (`routeId`) and status (`httpStatusCode`), with its **429** (rate limit), **503** (service down) and **504** (service too slow). It checks no token, so it has no `/actuator/metrics`, only `/actuator/prometheus` for the scraper account; from the internet, Caddy answers **404** to it. Eureka exposes no metrics.
+
+The gateway does not route `/actuator/**`: from `:8090`, the metrics of the services stay out of reach.
