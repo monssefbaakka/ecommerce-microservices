@@ -68,7 +68,24 @@ eureka:
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
 
+metrics:
+  scraper:
+    # Account the Prometheus container reads /actuator/prometheus with (HTTP Basic), and nothing else.
+    # dev only default: set METRICS_PASSWORD outside local dev, the same in Prometheus
+    username: ${METRICS_USERNAME:prometheus}
+    password: ${METRICS_PASSWORD:metrics-dev-only}
+
 management:
+  observations:
+    enable:
+      # No span for the steps of the Spring Security filter chain, as in the services
+      spring.security: false
+  metrics:
+    tags:
+      application: ${spring.application.name}   # on every metric, as in the services
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true      # latency buckets, for the p95 of the dashboard
   tracing:
     sampling:
       # Share of the requests whose spans are sent to Zipkin: all of them in dev, lower under real traffic.
@@ -83,8 +100,9 @@ management:
   endpoints:
     web:
       exposure:
-        # No "gateway" endpoint: it lists the routes and can change them, and the gateway is public
-        include: health,info
+        # No "gateway" endpoint: it lists the routes and can change them, and the gateway is public.
+        # "prometheus" only opens to the scraper account (MetricsScrapeSecurityConfig), and Caddy hides it
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
