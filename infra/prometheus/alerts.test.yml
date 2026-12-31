@@ -10,6 +10,7 @@ tests:
   - name: Everything is fine, no alert
     interval: 1m
     input_series:
+      - { series: 'up{job="services", service="api-gateway", instance="api-gateway:8090"}', values: "1x30" }
       - { series: 'up{job="services", service="auth-service", instance="auth-service:8081"}', values: "1x30" }
       - { series: 'up{job="services", service="product-service", instance="product-service:8082"}', values: "1x30" }
       - { series: 'up{job="services", service="order-service", instance="order-service:8083"}', values: "1x30" }
@@ -22,6 +23,10 @@ tests:
       - { series: 'http_server_requests_seconds_count{application="order-service", status="500"}', values: "0+6x30" }
       - { series: 'http_server_requests_seconds_bucket{application="order-service", le="0.1"}', values: "0+606x30" }
       - { series: 'http_server_requests_seconds_bucket{application="order-service", le="+Inf"}', values: "0+606x30" }
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="order-service", httpStatusCode="200"}', values: "0+600x30" }
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="order-service", httpStatusCode="503"}', values: "0+6x30" }
+      # A customer who forgot their password
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="auth-service", httpStatusCode="429"}', values: "0+5x30" }
       - { series: 'resilience4j_circuitbreaker_state{application="order-service", name="product-service", state="open"}', values: "0x30" }
       - { series: 'rabbitmq_queue_messages{queue="product-service.order-cancelled.dlq"}', values: "0x30" }
       - { series: 'rabbitmq_queue_messages{queue="product-service.order-cancelled"}', values: "3x30" }
@@ -37,6 +42,8 @@ tests:
       - { eval_time: 20m, alertname: RabbitMQDown }
       - { eval_time: 20m, alertname: HighErrorRate }
       - { eval_time: 20m, alertname: HighLatency }
+      - { eval_time: 20m, alertname: RouteUnavailable }
+      - { eval_time: 20m, alertname: LoginsRateLimited }
       - { eval_time: 20m, alertname: CircuitBreakerOpen }
       - { eval_time: 20m, alertname: DeadLetters }
       - { eval_time: 20m, alertname: OutboxStuck }
@@ -47,6 +54,7 @@ tests:
   - name: A service stopped (gone from Eureka) and one that no longer answers
     interval: 1m
     input_series:
+      - { series: 'up{job="services", service="api-gateway"}', values: "1x30" }
       - { series: 'up{job="services", service="auth-service"}', values: "1x30" }
       - { series: 'up{job="services", service="product-service"}', values: "1x30" }
       - { series: 'up{job="services", service="order-service"}', values: "1x5 stale" }
@@ -109,6 +117,39 @@ tests:
             exp_annotations:
               summary: order-service no longer calls product-service
               description: "The circuit breaker product-service of order-service is open: its calls fail at once with a 503."
+
+  - name: What the gateway answers itself
+    interval: 1m
+    input_series:
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="order-service", httpStatusCode="200"}', values: "0+80x30" }
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="order-service", httpStatusCode="503"}', values: "0+15x30" }
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="order-service", httpStatusCode="504"}', values: "0+5x30" }
+      # Two requests in 5 minutes, both failed: not an alert
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="hr-service", httpStatusCode="503"}', values: "0+0.4x30" }
+      - { series: 'spring_cloud_gateway_requests_seconds_count{routeId="auth-service", httpStatusCode="429"}', values: "0+60x30" }
+      # The same errors and a slow answer, seen by the gateway as a whole: only the alerts above, not one more each
+      - { series: 'http_server_requests_seconds_count{application="api-gateway", status="200"}', values: "0+80x30" }
+      - { series: 'http_server_requests_seconds_count{application="api-gateway", status="503"}', values: "0+20x30" }
+      - { series: 'http_server_requests_seconds_bucket{application="api-gateway", le="1"}', values: "0+50x30" }
+      - { series: 'http_server_requests_seconds_bucket{application="api-gateway", le="2"}', values: "0+100x30" }
+      - { series: 'http_server_requests_seconds_bucket{application="api-gateway", le="+Inf"}', values: "0+100x30" }
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RouteUnavailable
+        exp_alerts:
+          - exp_labels: { severity: critical, routeId: order-service }
+            exp_annotations:
+              summary: The gateway does not reach order-service
+              description: 20% of the requests to order-service got a 503 or a 504 over the last 5 minutes.
+      - eval_time: 20m
+        alertname: LoginsRateLimited
+        exp_alerts:
+          - exp_labels: { severity: warning, routeId: auth-service }
+            exp_annotations:
+              summary: Many logins refused by the rate limit
+              description: "1 requests per second to auth-service get a 429: passwords tried in a loop, or a limit too low for many customers behind one address."
+      - { eval_time: 20m, alertname: HighErrorRate }
+      - { eval_time: 20m, alertname: HighLatency }
 
   - name: Events that go nowhere
     interval: 1m

@@ -12,6 +12,7 @@ groups:
       - alert: ServiceDown
         expr: |
           max by (job, service) (up{job="services"}) == 0
+          or absent(up{job="services", service="api-gateway"})
           or absent(up{job="services", service="auth-service"})
           or absent(up{job="services", service="product-service"})
           or absent(up{job="services", service="order-service"})
@@ -37,10 +38,12 @@ groups:
 
   - name: http
     rules:
-      # At least 0.1 request per second (30 in 5 minutes): one error during a quiet night is not 100% of errors
+      # At least 0.1 request per second (30 in 5 minutes): one error during a quiet night is not 100% of errors.
+      # Not the gateway, here and in HighLatency: it passes on the errors and the slowness of the services, and one
+      # problem would send two alerts. What it answers itself is in the group "gateway"
       - alert: HighErrorRate
         expr: |
-          sum by (application) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+          sum by (application) (rate(http_server_requests_seconds_count{status=~"5..", application!="api-gateway"}[5m]))
             / sum by (application) (rate(http_server_requests_seconds_count[5m])) > 0.05
           and sum by (application) (rate(http_server_requests_seconds_count[5m])) > 0.1
         for: 5m
@@ -52,7 +55,7 @@ groups:
 
       - alert: HighLatency
         expr: |
-          histogram_quantile(0.95, sum by (application, le) (rate(http_server_requests_seconds_bucket[5m]))) > 1
+          histogram_quantile(0.95, sum by (application, le) (rate(http_server_requests_seconds_bucket{application!="api-gateway"}[5m]))) > 1
           and sum by (application) (rate(http_server_requests_seconds_count[5m])) > 0.1
         for: 10m
         labels:
@@ -70,6 +73,33 @@ groups:
         annotations:
           summary: "{{ $labels.application }} no longer calls {{ $labels.name }}"
           description: "The circuit breaker {{ $labels.name }} of {{ $labels.application }} is open: its calls fail at once with a 503."
+
+  # What the customers get when a service does not answer at all: the service itself counts nothing
+  - name: gateway
+    rules:
+      # 503: no instance, or nothing listens there (or the service said so itself: another one is down).
+      # 504: no answer within 15 s
+      - alert: RouteUnavailable
+        expr: |
+          sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count{httpStatusCode=~"503|504"}[5m]))
+            / sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0.05
+          and sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The gateway does not reach {{ $labels.routeId }}"
+          description: "{{ $value | humanizePercentage }} of the requests to {{ $labels.routeId }} got a 503 or a 504 over the last 5 minutes."
+
+      # One client past the limit is refused and that is all: 150 refusals in 5 minutes is a script
+      - alert: LoginsRateLimited
+        expr: sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count{httpStatusCode="429"}[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many logins refused by the rate limit"
+          description: "{{ $value | humanize }} requests per second to {{ $labels.routeId }} get a 429: passwords tried in a loop, or a limit too low for many customers behind one address."
 
   - name: events
     rules:
