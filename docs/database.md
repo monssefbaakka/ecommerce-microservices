@@ -299,7 +299,8 @@ one line per synchronization with SAP SuccessFactors, an import (`SAP_TO_HR`) or
 in order. A partial unique index on `direction` where `status = 'RUNNING'` and `direction = 'SAP_TO_HR'` allows one
 running import at a time, whatever the number of instances: starting a second one breaks it (**409**). An import
 left `RUNNING` by an instance that died is set `FAILED` after 2 hours. `processed_events` holds the ids of the
-`employee.created` events already handled, as in product_db and order_db.
+`employee.created` events already handled, as in product_db and order_db. The three services delete the ids older than
+30 days (`processed-events.retention`), every hour; the published events leave `outbox_events` after 7.
 
 ## Migrations
 
