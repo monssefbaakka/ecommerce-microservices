@@ -27,7 +27,7 @@
         <!-- 3.x is the line for Spring Boot 4 (2.8.x stays on Spring Boot 3) -->
         <springdoc.version>3.2.0</springdoc.version>
         <jacoco.version>0.8.13</jacoco.version>
-        <openpdf.version>2.2.2</openpdf.version>
+        <openpdf.version>4.0.1</openpdf.version>
     </properties>
 
     <dependencyManagement>
