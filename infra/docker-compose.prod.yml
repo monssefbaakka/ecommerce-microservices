@@ -27,7 +27,7 @@ x-jwt-checking-keys: &jwt-checking-keys
   JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?JWT_PUBLIC_KEY must be set in infra/.env (see docs/deployment.md)}
   SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?SERVICE_TOKEN_SECRET must be set in infra/.env (openssl rand -base64 32)}
 
-# Password of the account Prometheus reads the metrics with, in every service. Prometheus
+# Password of the account Prometheus reads the metrics with, in every service and the gateway. Prometheus
 # gets the same value through the "metrics-password" config at the end of this file
 x-metrics-password: &metrics-password
   METRICS_PASSWORD: ${METRICS_PASSWORD:?METRICS_PASSWORD must be set in infra/.env (openssl rand -base64 24)}
@@ -128,6 +128,8 @@ services:
     ports: !reset []
 
   api-gateway:
+    environment:
+      <<: *metrics-password
     ports: !reset []
 
   frontend:
