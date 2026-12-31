@@ -94,7 +94,7 @@ service each serve their Swagger UI on `/swagger-ui.html`.
   opening and closing), concurrent orders racing for the same stock. On top, an
   [end-to-end test](docs/development.md#end-to-end-test) buys through the gateway of the whole stack.
 - **CI/CD.** Every pull request builds and tests every service and the frontend, then builds each Docker image
-  and checks it runs as non-root with a health check, then starts the whole stack with Docker Compose and runs the
+  and checks it runs as non-root with a health check and has no critical vulnerability left unfixed, then starts the whole stack with Docker Compose and runs the
   end-to-end test on it. `main` publishes the images to GitHub Container Registry. Once
   a server is configured ([deployment](docs/deployment.md)), the exact tested commit is deployed there over SSH, and
   rolled back if a container never becomes healthy; without one, that job is skipped.
