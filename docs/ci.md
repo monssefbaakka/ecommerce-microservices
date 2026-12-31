@@ -30,9 +30,23 @@ On a pull request only. Fails if the branch edits, renames or deletes a Flyway s
 
 Once every build job and the frontend job have passed, the Docker image of each project is built from its own `Dockerfile`, as `ghcr.io/monssefbaakka/ecommerce-<project>`. An image is never built from code that fails its tests. The image is then checked: it must not run as root and must have a `HEALTHCHECK` (needed by Docker Compose to wait for it). Its user, health check and size go into the job summary.
 
+It is also scanned ([below](#security-scans)).
+
 On `main` and on a release tag, the checked image is then pushed to GitHub Container Registry (see [Published images](#published-images)). On a pull request it is only built and checked: the run never logs in to the registry.
 
 The image layers are cached between runs, one cache per image: when only the code changed, the layer holding the Maven dependencies is reused. The push reuses the same cache, so nothing is compiled twice.
+
+## Security scans
+
+| Scan | Looks at | When | What it does |
+|---|---|---|---|
+| Trivy (Docker job) | The packages and libraries inside each image | Every run | A **critical** vulnerability that has a fix fails the job; the high ones are listed in the job summary |
+| [CodeQL](../.github/workflows/codeql.yml) | The Java, TypeScript and Python code, and the workflows | Every pull request, `main`, every Monday | Results in the *Security* tab and on the lines of the pull request |
+| [Dependabot](../.github/dependabot.yml) | The versions of Maven, npm, the actions and the Docker images | Every week | One pull request per ecosystem for the minor and patch versions |
+
+A critical vulnerability published today fails a pull request that has nothing to do with it: upgrade the package (or
+rebuild on the new base image) in a pull request of its own first. The Trivy image is pinned by digest: to upgrade it,
+change the version and the digest together, once the release has been out for a while.
 
 ## End-to-end job
 

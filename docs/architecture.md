@@ -217,7 +217,7 @@ flowchart LR
 For an order, one trace holds the span of the gateway, the span of `POST /api/orders` in order-service, and
 under it the Feign calls to product-service with their own server spans: Zipkin shows which one was slow or
 failed. The health checks, the scrapes and the Eureka client calls are not traced, and not counted in the HTTP
-metrics. The gateway and Eureka are traced but not scraped: they check no token, so they expose no metrics.
+metrics. The gateway is scraped like the services: its 429, 503 and 504 are counted nowhere else. Eureka exposes no metrics.
 Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observability.md).
 
 ## Security
@@ -235,7 +235,8 @@ Why these tools: [ADR 0006](adr/0006-zipkin-prometheus-and-grafana-for-observabi
 | Databases | A service logs in with its own PostgreSQL role, neither superuser nor allowed to connect to another database, and only gets its own password: Compose passes each container the variables it names, not the whole `infra/.env` |
 | Secrets | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `SERVICE_TOKEN_SECRET`, `POSTGRES_PASSWORD`, the password of each service's role, `METRICS_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` live in `infra/.env` on the server; the production Compose file refuses to start without them, and the services have no default token key (CI checks it). GitHub only holds the SSH key of the deploy user |
 | Containers | Every image runs as a non-root user and has a `HEALTHCHECK`; CI fails an image that does not |
-| Actuator | `health` and `info` are public, `metrics` and `flyway` need an `ADMIN` token, `prometheus` only opens to the scraper account (HTTP Basic, in a filter chain of its own), every other endpoint is closed. The gateway and Eureka do not expose their metrics |
+| Known vulnerabilities | CI fails an image with a critical vulnerability that has a fix (Trivy), CodeQL reads the code, Dependabot proposes the new versions ([CI](ci.md#security-scans)) |
+| Actuator | `health` and `info` are public, `metrics` and `flyway` need an `ADMIN` token, `prometheus` only opens to the scraper account (HTTP Basic, in a filter chain of its own), every other endpoint is closed. The gateway only has `health`, `info` and `prometheus` (same account), and Caddy answers 404 to the last one from the internet. Eureka does not expose its metrics |
 
 Two kinds of tokens, each with its own key ([ADR 0008](adr/0008-rs256-user-tokens-and-a-separate-service-key.md)):
 

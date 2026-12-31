@@ -1,0 +1,54 @@
+# New versions of the dependencies, as pull requests that go through the whole CI. One pull request per ecosystem and
+# week for the minor and patch versions, all services together: they stay on the same versions. A major version comes
+# alone, it may need changes in the code
+version: 2
+updates:
+  - package-ecosystem: maven
+    directories: ["/services/*"]
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: build }
+    groups:
+      maven:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    commit-message: { prefix: build }
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    commit-message: { prefix: ci }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Base images of the Dockerfiles. Not the major versions: Java and Node are upgraded by hand, with the code
+  - package-ecosystem: docker
+    directories: ["/services/*", "/frontend"]
+    schedule: { interval: weekly }
+    commit-message: { prefix: build }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  # Images of the Compose files. Not the major versions: a new PostgreSQL cannot read the data of the old one
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule: { interval: weekly }
+    commit-message: { prefix: build }
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+    groups:
+      compose-images:
+        patterns: ["*"]

@@ -20,7 +20,7 @@ alerting:
         - targets: ["alertmanager:9093"]
 
 scrape_configs:
-  # Every service with metrics, named in the "keep" below: Prometheus asks Eureka which instances
+  # Every service with metrics and the gateway, named in the "keep" below: Prometheus asks Eureka which instances
   # are registered, like the gateway does. A second instance of a service is scraped as soon as it registers,
   # with no address to add here
   - job_name: services
@@ -32,10 +32,9 @@ scrape_configs:
       - server: http://discovery-server:8761/eureka
         refresh_interval: 30s
     relabel_configs:
-      # Only the services that publish their metrics: the gateway is registered too, but it faces the
-      # internet and exposes no scrape endpoint
+      # Only the applications that publish their metrics
       - source_labels: [__meta_eureka_app_name]
-        regex: AUTH-SERVICE|PRODUCT-SERVICE|ORDER-SERVICE|PAYMENT-SERVICE|NOTIFICATION-SERVICE|HR-SERVICE|HR-SYNC-SERVICE
+        regex: API-GATEWAY|AUTH-SERVICE|PRODUCT-SERVICE|ORDER-SERVICE|PAYMENT-SERVICE|NOTIFICATION-SERVICE|HR-SERVICE|HR-SYNC-SERVICE
         action: keep
       # "order-service:8083" rather than the Eureka instance id: the same name as in the logs and in Zipkin
       - source_labels: [__meta_eureka_app_instance_hostname, __meta_eureka_app_instance_port]

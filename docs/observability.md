@@ -33,8 +33,8 @@ down, the applications keep answering: they log one warning and drop the spans u
 
 ## Metrics (Prometheus)
 
-Every 15 s, Prometheus reads `/actuator/prometheus` on every instance of the services: all but
-discovery-server and the gateway ([infra/prometheus/prometheus.yml](../infra/prometheus/prometheus.yml)). It asks Eureka which instances exist,
+Every 15 s, Prometheus reads `/actuator/prometheus` on every instance of the services and of the gateway: all but
+discovery-server ([infra/prometheus/prometheus.yml](../infra/prometheus/prometheus.yml)). It asks Eureka which instances exist,
 like the gateway: a second instance of a service is scraped as soon as it registers. 15 days (1 GB at most) of
 history are kept in the `prometheus_data` volume.
 
@@ -65,7 +65,9 @@ and its state, **http://localhost:9093** the alerts sent, and silences one durin
 | `ServiceDown` (critical) | No instance of a service answers for 2 min | `docker compose ps`, then the logs of the service |
 | `RabbitMQDown` (critical) | 2 min | Its logs. The events wait in the outboxes |
 | `HighErrorRate` (critical) | Over 5% of 5xx for 5 min | The `ERROR` lines of the service, their trace id in Zipkin |
+| `RouteUnavailable` (critical) | Over 5% of 503 and 504 on a route of the gateway for 2 min | The service of the route: its logs, and whether it is registered in Eureka. If it answers the 503 itself, the service it calls |
 | `DeadLetters` (critical) | An event in a dead letter queue for 1 min | [Dead letter queues](dead-letter-queues.md) |
+| `LoginsRateLimited` | Over 150 logins refused (429) in 5 min, for 5 min | The addresses in the logs of Caddy: an attack, or many customers behind one address (`AUTH_RATE_LIMIT_CAPACITY`) |
 | `HighLatency` | p95 over 1 s for 10 min | *Slowest endpoints* in Grafana, then a trace in Zipkin |
 | `CircuitBreakerOpen` | 1 min | The service it calls |
 | `OutboxStuck` | Events not published for 10 min | RabbitMQ, then the `not published` lines of the service |
@@ -73,7 +75,8 @@ and its state, **http://localhost:9093** the alerts sent, and silences one durin
 | `DatabaseConnectionsExhausted` | Requests wait for a connection for 2 min | Slow queries: `pg_stat_activity` |
 | `HeapAlmostFull` | Over 90% of the heap for 15 min | *Heap used* in Grafana: a leak, or a limit too low |
 
-The error rate and the latency need 0.1 request per second at least: one failed request at night is not an alert.
+The error rates and the latency need 0.1 request per second at least: one failed request at night is not an alert.
+`HighErrorRate` and `HighLatency` leave the gateway out: it passes on the errors of the services, which already alert.
 A service added to the stack needs its line in `ServiceDown` and its name in `prometheus.yml`.
 
 The emails go through the SMTP server of notification-service (`SMTP_*`, `EMAIL_FROM`), to `ALERT_EMAIL_TO`
@@ -99,6 +102,8 @@ docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/config:ro" prom
 | HTTP requests | Requests per second, share of 5xx, latency p95 per application, the 10 slowest endpoints, latency of the Feign calls between services |
 | Resilience and business | Circuit breakers open or half open, orders, payments and cancellations per minute (and carts shown from the fallback), error log lines per minute |
 | JVM and database | Heap used, CPU, database connections in use and waiting |
+| Events | Events not published yet, messages waiting, dead letter queues |
+| Gateway | Requests per route, and those it refused or got no answer for (429, 503, 504) |
 
 The traces are in *Explore* → *Zipkin*: paste a trace id, or search by service. The data sources and the
 dashboard are files in [infra/grafana](../infra/grafana), loaded at each start; Grafana has no volume, so a change

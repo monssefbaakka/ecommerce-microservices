@@ -13,9 +13,13 @@ COPY src src
 # Type check, then the Vite build into dist/. The tests run outside the image ("npm test" in the CI)
 RUN npm run build
 
-# Stage 2: only the built files, served by nginx. The unprivileged image already runs as the "nginx" user
-# (uid 101), never as root, and listens on 8080
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+# Stage 2: only the built files, served by nginx. The official image, rebuilt soon after each security fix
+FROM nginx:1.30-alpine
+
+# Never run as root: the "nginx" user (uid 101) gets the folders nginx writes to, and the port is above 1024
+RUN sed -i -e '/^user /d' -e 's|^pid .*|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf \
+    && chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d
+USER nginx
 
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /workspace/dist /usr/share/nginx/html

@@ -22,7 +22,7 @@ RABBITMQ_ACCOUNT = ("ecommerce", os.environ.get("RABBITMQ_PASSWORD", "ecommerce"
 ALERT_EMAIL_TO = os.environ.get("ALERT_EMAIL_TO", "ops@example.com")
 DLQ_SH = pathlib.Path(__file__).resolve().parent.parent / "infra" / "dlq.sh"
 QUEUE = "notification-service.events"
-SERVICES = 7   # those Prometheus reads
+SERVICES = 8   # those Prometheus reads, the gateway included
 
 
 def dlq(*arguments):

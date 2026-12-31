@@ -2,7 +2,7 @@
 # that name (only the ones that exist, so $uri and the other nginx variables are left alone), then written to
 # /etc/nginx/conf.d/default.conf
 server {
-    # Port above 1024: the unprivileged image runs as the "nginx" user, which cannot bind 80
+    # Port above 1024: the container runs as the "nginx" user, not root
     listen 8080;
     server_name _;
     root /usr/share/nginx/html;

@@ -443,7 +443,7 @@ services:
       notification-service:
         condition: service_healthy
     environment:
-      <<: *tracing
+      <<: [*tracing, *metrics-scraper]
       EUREKA_URL: http://discovery-server:8761/eureka
       INSTANCE_HOSTNAME: api-gateway
       # Requests to /api/auth/** per client IP: this many in a row, then the bucket refills over the period

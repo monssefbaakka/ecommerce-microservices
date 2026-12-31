@@ -10,6 +10,13 @@
 	# Compressed answers, when the client accepts them
 	encode zstd gzip
 
+	# The metrics of the gateway are for Prometheus, inside the Docker network: from here they do not exist, so
+	# nobody can try passwords on them
+	@metrics path /actuator/prometheus*
+	handle @metrics {
+		respond 404
+	}
+
 	# The API and the gateway's health check. Straight to the gateway, not through the nginx of the frontend:
 	# one hop less, and an API call keeps working while the frontend container restarts
 	@api path /api/* /actuator/*

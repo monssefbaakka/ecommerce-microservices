@@ -57,7 +57,8 @@ docker exec ecommerce-rabbitmq rabbitmqctl purge_queue product-service.order-can
 - **No event is lost.** The replay is a shovel of RabbitMQ: an event leaves the dead letter queue once the broker
   has it in the other one. Cut half way, the rest is still there. The *Move messages* button of the management UI
   (`http://localhost:15672`) does the same.
-- **Nothing is done twice.** An event keeps its id, and each service handles an id once; a refund is made once.
+- **Nothing is done twice.** An event keeps its id, and each service handles an id once; a refund is made once. The
+  ids are kept 30 days (`processed-events.retention`): replay within that time.
 - **Only this service gets it**, not the others that read the same event.
 - **The order is not kept** with the events that arrived since. The services do not rely on it: a payment that comes
   after the cancellation of its order is refunded.
