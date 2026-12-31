@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.4</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -23,10 +23,10 @@
         <spring-cloud.version>2025.1.4</spring-cloud.version>
         <!-- First version with resilience4j-spring-boot4: the Spring Cloud BOM still pins 2.3.0 -->
         <resilience4j.version>2.4.0</resilience4j.version>
-        <jjwt.version>0.12.6</jjwt.version>
+        <jjwt.version>0.13.0</jjwt.version>
         <!-- 3.x is the line for Spring Boot 4 (2.8.x stays on Spring Boot 3) -->
-        <springdoc.version>3.2.0</springdoc.version>
-        <jacoco.version>0.8.13</jacoco.version>
+        <springdoc.version>3.3.1</springdoc.version>
+        <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
     <dependencyManagement>

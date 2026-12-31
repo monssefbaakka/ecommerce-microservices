@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.4</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -21,12 +21,12 @@
         <java.version>21</java.version>
         <!-- 2025.1.x is the Spring Cloud line for Spring Boot 4.0 and 4.1 -->
         <spring-cloud.version>2025.1.4</spring-cloud.version>
-        <jjwt.version>0.12.6</jjwt.version>
-        <mapstruct.version>1.6.3</mapstruct.version>
+        <jjwt.version>0.13.0</jjwt.version>
+        <mapstruct.version>1.7.0</mapstruct.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <!-- 3.x is the line for Spring Boot 4 (2.8.x stays on Spring Boot 3) -->
-        <springdoc.version>3.2.0</springdoc.version>
-        <jacoco.version>0.8.13</jacoco.version>
+        <springdoc.version>3.3.1</springdoc.version>
+        <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
     <dependencyManagement>
