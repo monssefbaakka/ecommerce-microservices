@@ -64,7 +64,7 @@ jobs:
 
       # Only infra/: the Compose files, what they mount (Caddyfile, database script, Prometheus and Grafana
       # configuration) and deploy.sh of that commit
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.version.outputs.sha }}
           sparse-checkout: infra
